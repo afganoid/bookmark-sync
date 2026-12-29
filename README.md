@@ -21,7 +21,7 @@ Pulsa **Probar conexión** para comprobar el acceso de lectura y luego **Guardar
 
 ## Editar marcadores
 
-Abre **Abrir editor** desde la extensión para editar en una pestaña con tu conexión de GitHub ya configurada. Para publicarlo como sitio independiente, activa GitHub Pages en **Settings → Pages**, selecciona la rama principal y **`/docs`**. En la página publicada, pega un PAT con acceso al mismo Gist privado o repositorio; puedes usar **Detectar mi Gist**. Usa solo una página publicada desde un repositorio que controles: el token se guarda en el almacenamiento local de ese sitio.
+Abre **Abrir editor** desde la extensión para editar en una pestaña con tu conexión de GitHub ya configurada. Para publicarlo como sitio independiente, activa GitHub Pages en **Settings → Pages**, selecciona la rama principal y **`/docs`**. En la página publicada, pega un PAT con acceso al mismo Gist privado o repositorio; puedes usar **Detectar mi Gist**. Usa solo una página publicada desde un repositorio que controles: el destino se recuerda, pero el token solo se conserva durante la sesión de la pestaña.
 
 Arrastra marcadores o carpetas hacia el borde de otra fila para reordenarlos o hacia el centro de una carpeta para moverlos dentro. También puedes cambiar el título y la URL, renombrar o crear carpetas y borrar elementos. **Guardar en GitHub** actualiza `bookmarks.html`; los demás navegadores reciben los cambios en la próxima sincronización.
 

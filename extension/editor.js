@@ -9,6 +9,7 @@ const extension = /^(?:chrome|moz)-extension:$/.test(location.protocol) ? webExt
 const roots = { toolbar: 'Barra de marcadores', other: 'Otros marcadores', mobile: 'Marcadores móviles' };
 const formFields = ['mode', 'token', 'gistId', 'owner', 'repo', 'branch', 'path'];
 const storageKey = 'bookmark-sync-config';
+const tokenKey = 'bookmark-sync-token';
 let config, remote, tree, savedTree, edit, dragged;
 let busy = false;
 const closed = new Set();
@@ -49,6 +50,20 @@ function readForm() {
     path: get('path').value.trim() || defaults.path };
 }
 
+function destinationFields(source) {
+  return Object.fromEntries(formFields.filter((key) => key !== 'token' && Object.hasOwn(source, key))
+    .map((key) => [key, source[key]]));
+}
+
+function loadPageConfig() {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  const destination = destinationFields(saved ?? {});
+  if (saved && Object.hasOwn(saved, 'token')) {
+    localStorage.setItem(storageKey, JSON.stringify(destination));
+  }
+  return { ...destination, token: sessionStorage.getItem(tokenKey) ?? '' };
+}
+
 function showFields() {
   const repo = get('mode').value === 'repo';
   get('gist-fields').hidden = repo;
@@ -73,7 +88,10 @@ async function load(target) {
   get('workspace').hidden = false;
   render();
   notice(result.html === null ? 'El archivo todavía no existe. Crea una carpeta para empezar.' : 'Marcadores cargados.');
-  if (!extension) localStorage.setItem(storageKey, JSON.stringify(target));
+  if (!extension) {
+    localStorage.setItem(storageKey, JSON.stringify(destinationFields(target)));
+    sessionStorage.setItem(tokenKey, target.token);
+  }
 }
 
 async function loadExtension() {
@@ -263,7 +281,7 @@ if (extension) {
   get('connection').hidden = false;
   let saved;
   try {
-    saved = JSON.parse(localStorage.getItem(storageKey));
+    saved = loadPageConfig();
   } catch {
     notice('No se pudo leer la configuración guardada.', true);
   }
