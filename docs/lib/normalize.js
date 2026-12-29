@@ -105,7 +105,36 @@ export function mergeTrees(localTree, remoteTree, options) {
 const nodeKey = (node) => 'url' in node ? 'url:' + canonicalUrl(node.url) : 'folder:' + folded(node.title);
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
+function bookmarkLocations(tree) {
+  const locations = new Map();
+  function walk(nodes, path) {
+    for (const node of nodes) {
+      if ('children' in node) walk(node.children, [...path, nodeKey(node)]);
+      else {
+        const key = canonicalUrl(node.url);
+        if (locations.has(key)) locations.set(key, null);
+        else locations.set(key, { path, nodes, node });
+      }
+    }
+  }
+  for (const root of rootKeys) walk(tree[root] ?? [], [root]);
+  return locations;
+}
+
 export function mergeTreesThreeWay(baseline, local, remote, options) {
+  const leftTree = structuredClone(local);
+  const rightTree = structuredClone(remote);
+  const [baseLocations, leftLocations, rightLocations] = [baseline, leftTree, rightTree].map(bookmarkLocations);
+  for (const [key, base] of baseLocations) {
+    const left = leftLocations.get(key);
+    const right = rightLocations.get(key);
+    if (!base || !left || !right) continue;
+    const [stationary, moved] = same(base.path, left.path) ? [left, right] : [right, left];
+    if (!same(stationary.path, base.path) || same(moved.path, base.path)) continue;
+    if (moved.node.title === base.node.title) moved.node.title = stationary.node.title;
+    stationary.nodes.splice(stationary.nodes.indexOf(stationary.node), 1);
+  }
+
   function mergeList(base, left, right) {
     if (same(left, base)) return right;
     if (same(right, base) || same(left, right)) return left;
@@ -145,6 +174,6 @@ export function mergeTreesThreeWay(baseline, local, remote, options) {
   }
 
   return deduplicateTree(Object.fromEntries(rootKeys.map((key) => [
-    key, mergeList(baseline[key], local[key], remote[key]),
+    key, mergeList(baseline[key] ?? [], leftTree[key] ?? [], rightTree[key] ?? []),
   ])), options);
 }

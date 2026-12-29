@@ -113,3 +113,18 @@ test('three-way merge propagates a cross-root move while retaining unrelated rem
   const remote = { ...baseline, mobile: [second] };
   assert.deepEqual(mergeTreesThreeWay(baseline, local, remote).tree, { ...local, mobile: [second] });
 });
+
+test('three-way merge carries title edits to a concurrently moved URL without retaining the old copy', () => {
+  const base = { ...emptyTree(), toolbar: [first] };
+  const edited = { ...base, toolbar: [{ ...first, title: 'Edited' }, second] };
+  const moved = { ...emptyTree(), other: [folder('Work', { ...first, url: 'https://example.com/' })] };
+  const result = {
+    ...emptyTree(), toolbar: [second], other: [folder('Work', { title: 'Edited', url: 'https://example.com/' })],
+  };
+  for (const mode of ['global', 'per-folder']) {
+    assert.deepEqual(mergeTreesThreeWay(base, moved, edited, { mode }).tree, result);
+    assert.deepEqual(mergeTreesThreeWay(base, edited, moved, { mode }).tree, result);
+  }
+  assert.equal(edited.toolbar[0].title, 'Edited');
+  assert.equal(moved.other[0].children[0].title, first.title);
+});
