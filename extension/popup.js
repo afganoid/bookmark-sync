@@ -13,6 +13,12 @@ function notice(text, error = false) {
   get('notice').classList.toggle('error', error);
 }
 
+function countBadge(id, count, label) {
+  const badge = get(id);
+  badge.hidden = !count;
+  badge.textContent = `${count} ${label}`;
+}
+
 async function send(action) {
   const response = await webExtension.runtime.sendMessage({ action });
   if (!response?.ok) throw new Error(response?.error ?? 'No se pudo comunicar con la extensión.');
@@ -23,15 +29,16 @@ async function refresh() {
   const { config, lastSync } = await webExtension.storage.local.get(['config', 'lastSync']);
   const isRepo = config?.mode === 'repo';
   const configured = Boolean(config?.token && (isRepo ? config.owner && config.repo : config.gistId));
-  get('connection').textContent = !configured ? 'GitHub sin configurar'
+  const connection = get('connection');
+  connection.dataset.state = !configured ? 'neutral' : lastSync?.error ? 'error' : 'connected';
+  connection.textContent = !configured ? 'GitHub sin configurar'
     : `Destino: ${isRepo ? config.owner + '/' + config.repo : 'Gist privado'}${lastSync?.error ? ' · último intento fallido' : ''}`;
   get('last-sync').textContent = `Última sincronización: ${lastSync?.at ? new Date(lastSync.at).toLocaleString('es') : '—'}`;
   try {
     const stats = await send('scanLocal');
-    get('count').textContent = `${stats.originalBookmarks} marcadores`;
-    const badge = get('duplicates');
-    badge.hidden = !stats.duplicatesRemoved;
-    badge.textContent = `${stats.duplicatesRemoved} duplicados`;
+    get('count').textContent = stats.originalBookmarks.toLocaleString('es');
+    countBadge('duplicates', stats.duplicatesRemoved, stats.duplicatesRemoved === 1 ? 'duplicado' : 'duplicados');
+    countBadge('non-syncable', stats.nonSyncableBookmarks, stats.nonSyncableBookmarks === 1 ? 'no sincronizable' : 'no sincronizables');
   } finally {
     for (const button of buttons) button.disabled = !configured && button.dataset.action !== 'cleanupLocal';
   }

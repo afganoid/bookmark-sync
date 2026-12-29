@@ -1,9 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalUrl, deduplicateTree, emptyTree, mergeTrees, rootForName } from '../extension/lib/normalize.js';
+import { canonicalUrl, deduplicateTree, emptyTree, isExecutableUrl, mergeTrees, rootForName } from '../extension/lib/normalize.js';
 
 const bookmark = (url, title = url) => ({ title, url });
 const folder = (title, ...children) => ({ title, children });
+
+test('detects executable schemes despite capitalization or whitespace', () => {
+  for (const url of [' JaVa\tscript:demo ', '\nVB\rSCRIPT:demo', 'DATA:text/plain,demo']) {
+    assert.equal(isExecutableUrl(url), true);
+  }
+  for (const url of ['', 'https://example.org/javascript:demo', 'javascript.example:demo']) {
+    assert.equal(isExecutableUrl(url), false);
+  }
+});
+
+test('counts every local executable bookmark without removing the unique copies', () => {
+  const script = bookmark('javascript:void(0)');
+  const data = bookmark('data:text/plain,demo');
+  const normal = bookmark('https://example.org');
+  const { tree, stats } = deduplicateTree({ toolbar: [script, script, folder('Local', data, normal)] });
+  assert.equal(stats.nonSyncableBookmarks, 3);
+  assert.equal(stats.duplicatesRemoved, 1);
+  assert.deepEqual(tree.toolbar, [script, folder('Local', data, normal)]);
+});
 
 test('normalizes URL origins and root slashes without changing path or query identity', () => {
   assert.equal(canonicalUrl('  HTTP://Example.COM:80  '), 'http://example.com/');
@@ -35,7 +54,7 @@ const sample = {
 test('cleans nested roots, merges siblings, and removes global duplicates and empty folders', () => {
   assert.deepEqual(deduplicateTree(sample), {
     tree: { toolbar: [first, folder('  Dev ', second)], other: [], mobile: [] },
-    stats: { originalBookmarks: 6, uniqueBookmarks: 2, duplicatesRemoved: 4, emptyFoldersRemoved: 2 },
+    stats: { originalBookmarks: 6, uniqueBookmarks: 2, duplicatesRemoved: 4, emptyFoldersRemoved: 2, nonSyncableBookmarks: 0 },
   });
   assert.equal(sample.toolbar.length, 3);
 });
@@ -43,7 +62,7 @@ test('cleans nested roots, merges siblings, and removes global duplicates and em
 test('per-folder mode keeps useful copies in different folders or roots', () => {
   assert.deepEqual(deduplicateTree(sample, { mode: 'per-folder' }), {
     tree: { toolbar: [first, folder('  Dev ', second)], other: [folder('Repetido', duplicate)], mobile: [second] },
-    stats: { originalBookmarks: 6, uniqueBookmarks: 4, duplicatesRemoved: 2, emptyFoldersRemoved: 1 },
+    stats: { originalBookmarks: 6, uniqueBookmarks: 4, duplicatesRemoved: 2, emptyFoldersRemoved: 1, nonSyncableBookmarks: 0 },
   });
 });
 
@@ -56,7 +75,7 @@ test('repeated merges are idempotent in both modes and accept an empty backup', 
     assert.deepEqual(mergeTrees(firstSync.tree, firstSync.tree, options).tree, firstSync.tree);
     assert.deepEqual(mergeTrees(emptyTree(), emptyTree(), options), {
       tree: emptyTree(),
-      stats: { originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0 },
+      stats: { originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0, nonSyncableBookmarks: 0 },
     });
   }
 });

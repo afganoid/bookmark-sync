@@ -1,6 +1,9 @@
 import { applyBrowserTree, readBrowserTree } from './lib/browserBookmarks.js';
 import { parseBookmarksHtml, serializeBookmarksHtml } from './lib/bookmarksHtml.js';
-import { createGist, defaults, readRemote, testConnection, writeRemote } from './lib/github.js';
+import {
+  createGist, defaults, findBookmarkSyncGist, getAuthenticatedUser, pollDeviceFlow, readRemote,
+  startDeviceFlow, testConnection, writeRemote,
+} from './lib/github.js';
 import { deduplicateTree, mergeTrees, emptyTree } from './lib/normalize.js';
 import { webExtension } from './lib/webExtension.js';
 
@@ -25,12 +28,16 @@ async function backgroundAlarmSetup() {
   }
 }
 
-async function run(action, input) {
+async function run(action, input, deviceCode) {
   const { config: saved } = await webExtension.storage.local.get('config');
   const config = { ...defaults, ...saved, ...input };
   const options = { mode: config.dedupMode };
   if (action === 'testConnection') return testConnection(config);
   if (action === 'createGist') return { gistId: await createGist(config, serializeBookmarksHtml(emptyTree())) };
+  if (action === 'getUser') return getAuthenticatedUser(config);
+  if (action === 'findGist') return findBookmarkSyncGist(config);
+  if (action === 'startDeviceFlow') return startDeviceFlow(config.clientId);
+  if (action === 'pollDeviceFlow') return pollDeviceFlow(config.clientId, deviceCode);
 
   const local = await readBrowserTree();
   if (action === 'scanLocal') return deduplicateTree(local, options).stats;
@@ -51,7 +58,10 @@ async function run(action, input) {
   return { message: 'Operación completada.' };
 }
 
-async function dispatch(action, input) {
+const accountActions = new Set(['getUser', 'findGist', 'startDeviceFlow', 'pollDeviceFlow']);
+
+async function dispatch(action, input, deviceCode) {
+  if (accountActions.has(action)) return run(action, input, deviceCode);
   if (isSyncing) throw new Error('Hay otra operación en curso. Vuelve a intentarlo.');
   isSyncing = true;
   try {
@@ -67,10 +77,10 @@ async function dispatch(action, input) {
   }
 }
 
-const actions = new Set(['sync', 'upload', 'download', 'cleanupLocal', 'scanLocal', 'testConnection', 'createGist']);
-webExtension.runtime.onMessage.addListener(({ action, config } = {}, _sender, reply) => {
+const actions = new Set(['sync', 'upload', 'download', 'cleanupLocal', 'scanLocal', 'testConnection', 'createGist', ...accountActions]);
+webExtension.runtime.onMessage.addListener(({ action, config, deviceCode } = {}, _sender, reply) => {
   if (!actions.has(action)) return false;
-  dispatch(action, config).then(
+  dispatch(action, config, deviceCode).then(
     (value) => reply({ ok: true, value }),
     (error) => reply({ ok: false, error: error.message }),
   );

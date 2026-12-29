@@ -9,11 +9,12 @@ test('service worker schedules alarms, rejects concurrent operations, and protec
   const config = { mode: 'gist', token: 'test', gistId: 'abc', autoSync: true, interval: 15 };
   const storage = { config };
   const alarms = [];
-  let request, response;
+  let request, response, localBookmarks = [];
+  let expectedUrl = 'https://api.github.com/gists/abc';
   let writes = 0;
 
   t.mock.method(globalThis, 'fetch', (url, { method }) => {
-    assert.equal(url, 'https://api.github.com/gists/abc');
+    assert.equal(url, expectedUrl);
     if (method !== 'GET') writes++;
     request?.();
     return response;
@@ -33,7 +34,7 @@ test('service worker schedules alarms, rejects concurrent operations, and protec
       clear: async (name) => { alarms.push([name]); },
     },
     bookmarks: {
-      getTree: async () => [{ id: '0', children: [{ id: '1', children: [] }, { id: '2', children: [] }] }],
+      getTree: async () => [{ id: '0', children: [{ id: '1', children: localBookmarks }, { id: '2', children: [] }] }],
     },
   };
   t.after(() => { delete globalThis.chrome; });
@@ -44,12 +45,15 @@ test('service worker schedules alarms, rejects concurrent operations, and protec
   await handlers.installed();
   assert.deepEqual(alarms.at(-1), ['bookmark-sync']);
 
-  const send = (action) => new Promise((reply) => {
-    assert.equal(handlers.message({ action }, undefined, reply), true);
+  const send = (action, input) => new Promise((reply) => {
+    assert.equal(handlers.message({ action, ...input }, undefined, reply), true);
   });
   assert.deepEqual(await send('scanLocal'), { ok: true, value: {
-    originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0,
+    originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0, nonSyncableBookmarks: 0,
   } });
+  localBookmarks = [{ title: 'Solo local', url: 'javascript:void(0)' }];
+  assert.equal((await send('scanLocal')).value.nonSyncableBookmarks, 1);
+  localBookmarks = [];
   let unblock;
   const started = new Promise((resolve) => { request = resolve; });
   response = new Promise((resolve) => { unblock = resolve; });
@@ -70,4 +74,49 @@ test('service worker schedules alarms, rejects concurrent operations, and protec
   assert.equal(storage.lastSync.error, '');
   assert.equal(typeof storage.lastSync.at, 'number');
   assert.equal(writes, 0);
+
+  function respond(url, payload, status = 200) {
+    expectedUrl = url;
+    response = { ok: status === 200, status, json: async () => payload };
+  }
+  respond('https://api.github.com/user', { login: 'octocat', name: 'Octocat', avatar_url: '' });
+  assert.deepEqual(await send('getUser'), { ok: true, value: { login: 'octocat', name: 'Octocat', avatarUrl: '' } });
+  respond('https://api.github.com/user', {}, 401);
+  assert.match((await send('getUser')).error, /HTTP 401/);
+
+  respond('https://api.github.com/gists?per_page=100&page=1', []);
+  assert.deepEqual(await send('findGist'), { ok: true, value: null });
+  respond('https://api.github.com/gists?per_page=100&page=1', [
+    { id: 'abc', public: false, description: 'Bookmark Sync', updated_at: '2026-05-01', files: { 'bookmarks.html': {} } },
+  ]);
+  assert.deepEqual(await send('findGist'), { ok: true, value: { gistId: 'abc', description: 'Bookmark Sync', updatedAt: '2026-05-01' } });
+
+  const oauth = { config: { clientId: 'client' } };
+  respond('https://github.com/login/device/code', {
+    device_code: 'device-code', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device',
+    expires_in: 900, interval: 5,
+  });
+  assert.equal((await send('startDeviceFlow', oauth)).value.userCode, 'ABCD-EFGH');
+  assert.match((await send('startDeviceFlow')).error, /Client ID/);
+  respond('https://github.com/login/oauth/access_token', { error: 'authorization_pending' });
+  assert.equal((await send('pollDeviceFlow', { ...oauth, deviceCode: 'device-code' })).value.status, 'pending');
+  respond('https://github.com/login/oauth/access_token', { access_token: 'device-token' });
+  assert.deepEqual(await send('pollDeviceFlow', { ...oauth, deviceCode: 'device-code' }), {
+    ok: true, value: { status: 'authorized', accessToken: 'device-token' },
+  });
+
+  const normal = { title: 'Compartido', url: 'https://example.org/' };
+  const bookmarklet = { title: 'Solo local', url: 'javascript:void(0)' };
+  const backup = serializeBookmarksHtml({ ...emptyTree(), toolbar: [normal, bookmarklet] });
+  respond('https://api.github.com/gists/abc', { public: false, files: { 'bookmarks.html': { content: backup } } });
+
+  localBookmarks = [normal, bookmarklet];
+  assert.equal((await send('sync')).ok, true);
+  assert.equal((await send('scanLocal')).value.originalBookmarks, 2);
+  assert.equal((await send('scanLocal')).value.nonSyncableBookmarks, 1);
+
+  localBookmarks = [normal];
+  assert.equal((await send('sync')).ok, true);
+  assert.equal((await send('scanLocal')).value.originalBookmarks, 1);
+  assert.equal((await send('scanLocal')).value.nonSyncableBookmarks, 0);
 });
