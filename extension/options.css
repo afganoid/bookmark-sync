@@ -131,8 +131,8 @@ svg {
 .options .connection { margin-top: .4rem; }
 .actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .form-actions .primary { min-width: 7.5rem; }
-.device { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: .85rem; }
-.device summary { font-weight: 650; color: var(--accent-text); cursor: pointer; }
+.manual-token { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: .85rem; }
+.manual-token summary { font-weight: 650; color: var(--accent-text); cursor: pointer; }
 .device .notice { margin-top: .75rem; }
 .challenge { margin-top: .8rem; padding: .7rem; background: var(--secondary); border: 1px solid var(--border); border-radius: .65rem; }
 .device-code { color: var(--accent-text); font-size: 1.2rem; font-weight: 750; letter-spacing: .08em; }
