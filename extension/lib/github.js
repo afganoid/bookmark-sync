@@ -1,12 +1,13 @@
 const base = 'https://api.github.com';
 const gistRawOrigin = 'https://gist.githubusercontent.com';
 const deviceOrigin = 'https://github.com';
+export const githubClientId = 'Ov23ctxNC5imeiwQKM8C';
 export const githubApiOrigins = [base + '/*', gistRawOrigin + '/*'];
 export const githubOrigins = [...githubApiOrigins, deviceOrigin + '/*'];
 const gistFile = 'bookmarks.html';
 
 export const defaults = {
-  mode: 'gist', token: '', clientId: '', gistId: '',
+  mode: 'gist', token: '', gistId: '',
   owner: '', repo: '', branch: '', path: gistFile,
   dedupMode: 'global', autoSync: false, interval: 60,
 };

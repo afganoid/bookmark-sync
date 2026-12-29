@@ -11,10 +11,12 @@ test('service worker schedules alarms, rejects concurrent operations, and protec
   const alarms = [];
   let request, response, localBookmarks = [];
   let expectedUrl = 'https://api.github.com/gists/abc';
+  let expectedBody;
   let writes = 0;
 
-  t.mock.method(globalThis, 'fetch', (url, { method }) => {
+  t.mock.method(globalThis, 'fetch', (url, { method, body }) => {
     assert.equal(url, expectedUrl);
+    if (expectedBody) assert.deepEqual(JSON.parse(body), expectedBody);
     if (method !== 'GET') writes++;
     request?.();
     return response;
@@ -91,19 +93,26 @@ test('service worker schedules alarms, rejects concurrent operations, and protec
   ]);
   assert.deepEqual(await send('findGist'), { ok: true, value: { gistId: 'abc', description: 'Bookmark Sync', updatedAt: '2026-05-01' } });
 
-  const oauth = { config: { clientId: 'client' } };
+  expectedBody = { client_id: 'Ov23ctxNC5imeiwQKM8C', scope: 'gist' };
   respond('https://github.com/login/device/code', {
     device_code: 'device-code', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device',
     expires_in: 900, interval: 5,
   });
-  assert.equal((await send('startDeviceFlow', oauth)).value.userCode, 'ABCD-EFGH');
-  assert.match((await send('startDeviceFlow')).error, /Client ID/);
+  assert.equal((await send('startDeviceFlow')).value.userCode, 'ABCD-EFGH');
+  config.clientId = 'old-client-id';
+  assert.equal((await send('startDeviceFlow')).value.userCode, 'ABCD-EFGH');
+  assert.equal((await send('startDeviceFlow', { config: { clientId: 'custom-client-id' } })).value.userCode, 'ABCD-EFGH');
+  expectedBody = {
+    client_id: 'Ov23ctxNC5imeiwQKM8C', device_code: 'device-code',
+    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+  };
   respond('https://github.com/login/oauth/access_token', { error: 'authorization_pending' });
-  assert.equal((await send('pollDeviceFlow', { ...oauth, deviceCode: 'device-code' })).value.status, 'pending');
+  assert.equal((await send('pollDeviceFlow', { deviceCode: 'device-code' })).value.status, 'pending');
   respond('https://github.com/login/oauth/access_token', { access_token: 'device-token' });
-  assert.deepEqual(await send('pollDeviceFlow', { ...oauth, deviceCode: 'device-code' }), {
+  assert.deepEqual(await send('pollDeviceFlow', { deviceCode: 'device-code' }), {
     ok: true, value: { status: 'authorized', accessToken: 'device-token' },
   });
+  expectedBody = undefined;
 
   const normal = { title: 'Compartido', url: 'https://example.org/' };
   const bookmarklet = { title: 'Solo local', url: 'javascript:void(0)' };

@@ -17,16 +17,9 @@
       <section class="card" aria-labelledby="account-heading">
         <h2 id="account-heading">Cuenta de GitHub</h2>
         <p id="account-status" class="connection" role="status" data-state="neutral">Sin conectar</p>
-        <label for="token">Token de acceso personal (PAT)</label>
-        <input id="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="token-help">
-        <p class="help" id="token-help">El token se guarda en el perfil de este navegador. Para un Gist usa un PAT clásico con permiso <code>gist</code>; para un repositorio, un token con permiso de lectura y escritura de contenidos.</p>
-        <a class="button" href="https://github.com/settings/tokens/new?description=Bookmark+Sync&amp;scopes=gist" target="_blank" rel="noopener noreferrer">Crear token rápido en GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/></svg></a>
-        <details class="device">
-          <summary>Iniciar sesión con código (GitHub Device Flow)</summary>
-          <label for="clientId">Client ID de tu aplicación OAuth de GitHub</label>
-          <input id="clientId" type="text" autocomplete="off" spellcheck="false" aria-describedby="device-help">
-          <p class="help" id="device-help">Activa Device Flow en tu aplicación OAuth. Este inicio de sesión solo solicita acceso a Gists.</p>
-          <button type="button" id="device-start">Generar código</button>
+        <div class="device">
+          <button class="primary" type="button" id="device-start" aria-describedby="device-help">Iniciar sesión con GitHub</button>
+          <p class="help" id="device-help">Autoriza el acceso a tus Gists con un código de GitHub, sin pegar un token.</p>
           <div id="device-challenge" class="challenge" hidden>
             <div class="actions-row">
               <code id="device-code" class="device-code" aria-label="Código de verificación"></code>
@@ -39,6 +32,13 @@
             </div>
           </div>
           <p id="device-status" class="notice" role="status"></p>
+        </div>
+        <details class="manual-token">
+          <summary>Usar un token manual</summary>
+          <label for="token">Token de acceso personal (PAT)</label>
+          <input id="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="token-help">
+          <p class="help" id="token-help">El token se guarda en el perfil de este navegador. Para un Gist usa un PAT clásico con permiso <code>gist</code>; para un repositorio, un token con permiso de lectura y escritura de contenidos.</p>
+          <a class="button" href="https://github.com/settings/tokens/new?description=Bookmark+Sync&amp;scopes=gist" target="_blank" rel="noopener noreferrer">Crear token rápido en GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/></svg></a>
         </details>
       </section>
 

@@ -1,7 +1,7 @@
 import { applyBrowserTree, readBrowserTree } from './lib/browserBookmarks.js';
 import { parseBookmarksHtml, serializeBookmarksHtml } from './lib/bookmarksHtml.js';
 import {
-  createGist, defaults, findBookmarkSyncGist, getAuthenticatedUser, pollDeviceFlow, readRemote,
+  createGist, defaults, findBookmarkSyncGist, getAuthenticatedUser, githubClientId, pollDeviceFlow, readRemote,
   startDeviceFlow, testConnection, writeRemote,
 } from './lib/github.js';
 import { deduplicateTree, mergeTrees, emptyTree } from './lib/normalize.js';
@@ -29,6 +29,8 @@ async function backgroundAlarmSetup() {
 }
 
 async function run(action, input, deviceCode) {
+  if (action === 'startDeviceFlow') return startDeviceFlow(githubClientId);
+  if (action === 'pollDeviceFlow') return pollDeviceFlow(githubClientId, deviceCode);
   const { config: saved } = await webExtension.storage.local.get('config');
   const config = { ...defaults, ...saved, ...input };
   const options = { mode: config.dedupMode };
@@ -36,8 +38,6 @@ async function run(action, input, deviceCode) {
   if (action === 'createGist') return { gistId: await createGist(config, serializeBookmarksHtml(emptyTree())) };
   if (action === 'getUser') return getAuthenticatedUser(config);
   if (action === 'findGist') return findBookmarkSyncGist(config);
-  if (action === 'startDeviceFlow') return startDeviceFlow(config.clientId);
-  if (action === 'pollDeviceFlow') return pollDeviceFlow(config.clientId, deviceCode);
 
   const local = await readBrowserTree();
   if (action === 'scanLocal') return deduplicateTree(local, options).stats;
