@@ -1,0 +1,8 @@
+@import url("options.css");
+
+body { min-width: 310px; }
+main { padding: 1rem; margin: 0; }
+p { margin: .55rem 0; }
+.counts { display: flex; align-items: center; gap: .6rem; }
+.badge { background: #ffe8aa; color: #563900; border-radius: 1rem; padding: .2rem .55rem; }
+.actions { display: grid; gap: .45rem; margin-top: 1rem; }

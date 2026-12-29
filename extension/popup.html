@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookmark Sync</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Bookmark Sync</h1>
+    <p id="connection">Comprobando configuración…</p>
+    <p id="last-sync">Última sincronización: —</p>
+    <p class="counts"><span id="count">— marcadores</span><span id="duplicates" class="badge" hidden></span></p>
+    <div class="actions">
+      <button type="button" class="primary" data-action="sync" disabled>Sincronizar (combinar)</button>
+      <button type="button" data-action="upload" disabled>Subir a GitHub</button>
+      <button type="button" data-action="download" disabled>Bajar de GitHub</button>
+      <button type="button" data-action="cleanupLocal" disabled>Limpiar duplicados locales</button>
+    </div>
+    <p id="notice" role="status"></p>
+    <button type="button" id="settings" class="link">Configuración</button>
+  </main>
+</body>
+</html>
