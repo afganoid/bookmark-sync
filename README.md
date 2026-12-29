@@ -4,7 +4,7 @@ Extensión Manifest V3 para sincronizar marcadores entre Firefox y navegadores C
 
 ## Instalar la extensión
 
-Descarga este repositorio y descomprime el ZIP, o ejecuta `git clone https://github.com/doliaku/bookmark-sync.git`.
+Descarga este repositorio y descomprime el ZIP, o ejecuta `git clone https://github.com/afganoid/bookmark-sync.git`.
 
 - **Chrome, Chromium, Vivaldi, Brave o Edge:** abre `chrome://extensions` (en Vivaldi, Brave o Edge también puedes usar `vivaldi://extensions`, `brave://extensions` o `edge://extensions`). Activa **Modo desarrollador**, pulsa **Cargar descomprimida** y selecciona **`extension/`**.
 - **Firefox 121 o posterior:** abre `about:debugging#/runtime/this-firefox`, pulsa **Cargar complemento temporal…** y selecciona **`extension/manifest.json`**. Vuelve a cargar el complemento después de reiniciar Firefox.
