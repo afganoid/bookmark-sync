@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { canonicalUrl, deduplicateTree, emptyTree, mergeTrees, rootForName } from '../extension/lib/normalize.js';
+
+const bookmark = (url, title = url) => ({ title, url });
+const folder = (title, ...children) => ({ title, children });
+
+test('normalizes URL origins and root slashes without changing path or query identity', () => {
+  assert.equal(canonicalUrl('  HTTP://Example.COM:80  '), 'http://example.com/');
+  assert.equal(canonicalUrl('HTTPS://Example.COM:443?X=1#top'), 'https://example.com/?X=1#top');
+  assert.equal(canonicalUrl('HTTPS://Example.COM:8080/Ya/../Ab%2f?q=2&q=1'), 'https://example.com:8080/Ya/../Ab%2f?q=2&q=1');
+  assert.equal(canonicalUrl('JAVASCRIPT:alert(1)'), 'javascript:alert(1)');
+  assert.equal(canonicalUrl(' not a URL '), 'not a URL');
+});
+
+test('recognizes root names from Chromium and Firefox exports', () => {
+  assert.equal(rootForName('  BARra de marcadores '), 'toolbar');
+  assert.equal(rootForName('Favorites bar'), 'toolbar');
+  assert.equal(rootForName('Bookmarks Toolbar'), 'toolbar');
+  assert.equal(rootForName('Otros marcadores'), 'other');
+  assert.equal(rootForName('Marcadores de dispositivos mo\u0301viles'), 'mobile');
+  assert.equal(rootForName('Projects'), undefined);
+});
+
+const first = bookmark('https://Example.com', 'Primero');
+const second = bookmark('https://example.com/p?x=2');
+const duplicate = bookmark('HTTPS://EXAMPLE.COM:443/');
+const sample = {
+  toolbar: [first, folder('Bookmarks Bar', folder('Barra de marcadores', duplicate,
+    folder('  Dev ', second))), folder('dEV', second)],
+  other: [folder('Repetido', duplicate), folder('Vacía')],
+  mobile: [second],
+};
+
+test('cleans nested roots, merges siblings, and removes global duplicates and empty folders', () => {
+  assert.deepEqual(deduplicateTree(sample), {
+    tree: { toolbar: [first, folder('  Dev ', second)], other: [], mobile: [] },
+    stats: { originalBookmarks: 6, uniqueBookmarks: 2, duplicatesRemoved: 4, emptyFoldersRemoved: 2 },
+  });
+  assert.equal(sample.toolbar.length, 3);
+});
+
+test('per-folder mode keeps useful copies in different folders or roots', () => {
+  assert.deepEqual(deduplicateTree(sample, { mode: 'per-folder' }), {
+    tree: { toolbar: [first, folder('  Dev ', second)], other: [folder('Repetido', duplicate)], mobile: [second] },
+    stats: { originalBookmarks: 6, uniqueBookmarks: 4, duplicatesRemoved: 2, emptyFoldersRemoved: 1 },
+  });
+});
+
+test('repeated merges are idempotent in both modes and accept an empty backup', () => {
+  for (const mode of ['global', 'per-folder']) {
+    const options = { mode };
+    const remote = { other: [folder('Repos', bookmark('https://github.com'))] };
+    const firstSync = mergeTrees(sample, remote, options);
+    assert.deepEqual(mergeTrees(firstSync.tree, remote, options).tree, firstSync.tree);
+    assert.deepEqual(mergeTrees(firstSync.tree, firstSync.tree, options).tree, firstSync.tree);
+    assert.deepEqual(mergeTrees(emptyTree(), emptyTree(), options), {
+      tree: emptyTree(),
+      stats: { originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0 },
+    });
+  }
+});
