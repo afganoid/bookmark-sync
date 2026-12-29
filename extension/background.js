@@ -2,17 +2,18 @@ import { applyBrowserTree, readBrowserTree } from './lib/browserBookmarks.js';
 import { parseBookmarksHtml, serializeBookmarksHtml } from './lib/bookmarksHtml.js';
 import { createGist, defaults, readRemote, testConnection, writeRemote } from './lib/github.js';
 import { deduplicateTree, mergeTrees, emptyTree } from './lib/normalize.js';
+import { webExtension } from './lib/webExtension.js';
 
 const alarmName = 'bookmark-sync';
 let isSyncing = false;
 
 async function configureAlarm() {
-  const { config } = await chrome.storage.local.get('config');
+  const { config } = await webExtension.storage.local.get('config');
   if (config?.autoSync) {
     const periodInMinutes = Math.max(5, Number(config.interval) || defaults.interval);
-    await chrome.alarms.create(alarmName, { periodInMinutes });
+    await webExtension.alarms.create(alarmName, { periodInMinutes });
   } else {
-    await chrome.alarms.clear(alarmName);
+    await webExtension.alarms.clear(alarmName);
   }
 }
 
@@ -25,7 +26,7 @@ async function backgroundAlarmSetup() {
 }
 
 async function run(action, input) {
-  const { config: saved } = await chrome.storage.local.get('config');
+  const { config: saved } = await webExtension.storage.local.get('config');
   const config = { ...defaults, ...saved, ...input };
   const options = { mode: config.dedupMode };
   if (action === 'testConnection') return testConnection(config);
@@ -46,7 +47,7 @@ async function run(action, input) {
     : deduplicateTree(action === 'upload' ? local : remoteTree, options);
   if (action !== 'download') await writeRemote(config, serializeBookmarksHtml(result.tree), remote);
   if (action !== 'upload') await applyBrowserTree(result.tree, undefined, local);
-  await chrome.storage.local.set({ lastSync: { at: Date.now(), error: '' } });
+  await webExtension.storage.local.set({ lastSync: { at: Date.now(), error: '' } });
   return { message: 'Operación completada.' };
 }
 
@@ -57,8 +58,8 @@ async function dispatch(action, input) {
     return await run(action, input);
   } catch (error) {
     if (['sync', 'upload', 'download'].includes(action)) {
-      const { lastSync } = await chrome.storage.local.get('lastSync');
-      await chrome.storage.local.set({ lastSync: { ...lastSync, error: error.message } });
+      const { lastSync } = await webExtension.storage.local.get('lastSync');
+      await webExtension.storage.local.set({ lastSync: { ...lastSync, error: error.message } });
     }
     throw error;
   } finally {
@@ -67,7 +68,7 @@ async function dispatch(action, input) {
 }
 
 const actions = new Set(['sync', 'upload', 'download', 'cleanupLocal', 'scanLocal', 'testConnection', 'createGist']);
-chrome.runtime.onMessage.addListener(({ action, config } = {}, _sender, reply) => {
+webExtension.runtime.onMessage.addListener(({ action, config } = {}, _sender, reply) => {
   if (!actions.has(action)) return false;
   dispatch(action, config).then(
     (value) => reply({ ok: true, value }),
@@ -76,11 +77,11 @@ chrome.runtime.onMessage.addListener(({ action, config } = {}, _sender, reply) =
   return true;
 });
 
-chrome.runtime.onInstalled.addListener(backgroundAlarmSetup);
-chrome.runtime.onStartup.addListener(backgroundAlarmSetup);
-chrome.storage.onChanged.addListener((changes, area) => {
+webExtension.runtime.onInstalled.addListener(backgroundAlarmSetup);
+webExtension.runtime.onStartup.addListener(backgroundAlarmSetup);
+webExtension.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.config) void backgroundAlarmSetup();
 });
-chrome.alarms.onAlarm.addListener((alarm) => {
+webExtension.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === alarmName && !isSyncing) void dispatch('sync').catch(() => {});
 });

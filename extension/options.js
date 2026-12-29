@@ -1,4 +1,5 @@
 import { defaults } from './lib/github.js';
+import { webExtension } from './lib/webExtension.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('settings');
@@ -28,7 +29,9 @@ function notice(text, error = false) {
 }
 
 async function action(name, config) {
-  const response = await chrome.runtime.sendMessage({ action: name, config });
+  const granted = await webExtension.permissions.request({ origins: ['https://api.github.com/*'] });
+  if (!granted) throw new Error('Autoriza el acceso a api.github.com para sincronizar.');
+  const response = await webExtension.runtime.sendMessage({ action: name, config });
   if (!response?.ok) throw new Error(response?.error ?? 'No se pudo comunicar con la extensión.');
   return response.value;
 }
@@ -53,7 +56,7 @@ form.addEventListener('submit', (event) => {
     if (config.autoSync && !(config.token && (config.mode === 'gist' ? config.gistId : config.owner && config.repo))) {
       throw new Error('Configura el token y el destino antes de activar la sincronización automática.');
     }
-    await chrome.storage.local.set({ config });
+    await webExtension.storage.local.set({ config });
     notice('Configuración guardada.');
   });
 });
@@ -70,7 +73,7 @@ get('create').addEventListener('click', () => busy(async () => {
   notice('Gist privado creado. Pulsa Guardar para usarlo.');
 }));
 
-chrome.storage.local.get('config').then(({ config }) => {
+webExtension.storage.local.get('config').then(({ config }) => {
   const saved = { ...defaults, ...config };
   for (const key of fields) {
     if (typeof defaults[key] === 'boolean') get(key).checked = saved[key];

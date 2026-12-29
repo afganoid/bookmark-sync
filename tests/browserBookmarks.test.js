@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { deduplicateTree, emptyTree } from '../extension/lib/normalize.js';
 import { applyBrowserTree, readBrowserTree } from '../extension/lib/browserBookmarks.js';
-import { emptyTree } from '../extension/lib/normalize.js';
 
 const managed = { id: '8', title: 'Managed', folderType: 'managed', unmodifiable: 'managed', children: [] };
 const bookmark = (title, url = 'https://example.com/') => ({ title, url });
 
-function browser({ mobile = false, rejectUrl } = {}) {
-  const roots = [
+function browser({ mobile = false, rejectUrl, roots = [
     { id: '1', title: 'Barre de favoris', children: [{ id: '4', ...bookmark('Antes') }] },
     { id: '2', title: 'Autres favoris', children: [] },
     ...(mobile ? [{ id: '3', title: 'Favoris mobiles', children: [] }] : []),
     structuredClone(managed),
-  ];
+  ] } = {}) {
   const calls = [];
   const find = (nodes, id) => {
     for (const node of nodes) {
@@ -41,6 +41,55 @@ function browser({ mobile = false, rejectUrl } = {}) {
     removeTree: async (id) => { calls.push(['removeTree', id]); remove(roots, id); },
   } };
 }
+
+test('declares both background entry points and a Firefox MV3 add-on ID', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../extension/manifest.json', import.meta.url)));
+  assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual(manifest.background, {
+    service_worker: 'background.js', scripts: ['background.js'], type: 'module',
+  });
+  assert.deepEqual(manifest.browser_specific_settings.gecko, {
+    id: 'bookmark-sync@doliaku.github.io', strict_min_version: '121.0',
+  });
+});
+
+test('finds Firefox roots by ID and deduplicates the menu without moving it into Other Bookmarks', async () => {
+  const unique = bookmark('Menú', 'https://menu.example/');
+  const menuTitle = 'Marcadores del menú (Bookmark Sync)';
+  const { roots, calls, api } = browser({ roots: [
+    { id: 'menu________', title: 'Menü', children: [
+      { id: 'menu-child-1', ...unique },
+      { id: 'separator', type: 'separator', title: '', url: undefined },
+      { id: 'menu-child-2', ...bookmark('Repetido') },
+    ] },
+    { id: 'toolbar_____', title: 'Lesezeichen-Symbolleiste', children: [{ id: 'toolbar-child', ...bookmark('Barra') }],
+      url: undefined },
+    { id: 'unfiled_____', title: 'Weitere Lesezeichen', children: [{ id: 'other-child', ...bookmark('Otros', 'https://other.example/') }] },
+    { id: 'mobile______', title: 'Mobile Lesezeichen', children: [{ id: 'mobile-child', ...bookmark('Móvil', 'https://mobile.example/') }] },
+  ] });
+  const initial = await readBrowserTree(api);
+  assert.deepEqual(initial, {
+    toolbar: [bookmark('Barra')],
+    other: [bookmark('Otros', 'https://other.example/'), { title: menuTitle, children: [unique, bookmark('Repetido')] }],
+    mobile: [bookmark('Móvil', 'https://mobile.example/')],
+  });
+  const { tree, stats } = deduplicateTree(initial);
+  assert.equal(stats.duplicatesRemoved, 1);
+  await applyBrowserTree(tree, api, initial);
+  assert.deepEqual(await readBrowserTree(api), tree);
+  assert.deepEqual(calls, [
+    ['create', 'menu________', 'Menú'], ['remove', 'menu-child-1'], ['remove', 'menu-child-2'],
+  ]);
+  assert.deepEqual(roots[0].children.map(({ title }) => title), ['', 'Menú']);
+
+  const chromium = browser();
+  await applyBrowserTree(tree, chromium.api);
+  assert.deepEqual(await readBrowserTree(chromium.api), tree);
+  assert.equal(chromium.roots[1].children[1].title, menuTitle);
+  await applyBrowserTree(emptyTree(), api, tree);
+  assert.deepEqual(await readBrowserTree(api), emptyTree());
+  assert.equal(roots.length, 4);
+});
 
 test('uses permanent root IDs, preserves managed roots and round-trips a mobile backup if the root is missing', async () => {
   for (const mobile of [false, true]) {

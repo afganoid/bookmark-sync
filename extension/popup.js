@@ -1,3 +1,5 @@
+import { webExtension } from './lib/webExtension.js';
+
 const get = (id) => document.getElementById(id);
 const buttons = [...document.querySelectorAll('[data-action]')];
 const confirmations = {
@@ -12,13 +14,13 @@ function notice(text, error = false) {
 }
 
 async function send(action) {
-  const response = await chrome.runtime.sendMessage({ action });
+  const response = await webExtension.runtime.sendMessage({ action });
   if (!response?.ok) throw new Error(response?.error ?? 'No se pudo comunicar con la extensión.');
   return response.value;
 }
 
 async function refresh() {
-  const { config, lastSync } = await chrome.storage.local.get(['config', 'lastSync']);
+  const { config, lastSync } = await webExtension.storage.local.get(['config', 'lastSync']);
   const isRepo = config?.mode === 'repo';
   const configured = Boolean(config?.token && (isRepo ? config.owner && config.repo : config.gistId));
   get('connection').textContent = !configured ? 'GitHub sin configurar'
@@ -36,7 +38,7 @@ async function refresh() {
   return lastSync?.error;
 }
 
-get('settings').addEventListener('click', () => chrome.runtime.openOptionsPage());
+get('settings').addEventListener('click', () => webExtension.runtime.openOptionsPage());
 for (const button of buttons) {
   button.addEventListener('click', async () => {
     const { action } = button.dataset;
