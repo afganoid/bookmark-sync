@@ -144,6 +144,7 @@ test('startup and debounced mutations propagate edits and deletions without echo
   let remote = html([a, b, c]);
   let local = [a, b, c].map((node, index) => ({ ...node, id: String(index + 10) }));
   let writes = 0, reads = 0, changes = 0;
+  const bookmarklet = { title: 'Local only', url: 'javascript:void(0)', id: 'private-local' };
   let id = 100;
   const storage = { config };
   t.mock.method(globalThis, 'fetch', async (_url, { method, body }) => {
@@ -177,6 +178,10 @@ test('startup and debounced mutations propagate edits and deletions without echo
       remove: async (itemId) => {
         local = local.filter((item) => item.id !== itemId);
         changes++;
+        handlers.onRemoved();
+      },
+      removeTree: async (itemId) => {
+        local = local.filter((item) => item.id !== itemId);
         handlers.onRemoved();
       },
       ...Object.fromEntries(['onCreated', 'onRemoved', 'onChanged', 'onMoved'].map((key) => [key, event(key)])),
@@ -227,4 +232,15 @@ test('startup and debounced mutations propagate edits and deletions without echo
   await flush();
   await handlers.startup();
   assert.equal(remote, html([c]));
+
+  config.autoSync = true;
+  const folder = { title: 'Original', children: [c] };
+  remote = html([folder]);
+  local = [{ ...folder, id: 'old-folder', children: [{ ...c, id: 'nested' }, bookmarklet] }];
+  await handlers.startup();
+  remote = html([{ title: 'Renamed', children: [] }]);
+  await handlers.startup();
+  assert.deepEqual(local.map(({ title }) => title), ['Renamed', 'Local only']);
+  assert.equal(local[1].url, bookmarklet.url);
+  assert.ok(!remote.includes(bookmarklet.url));
 });

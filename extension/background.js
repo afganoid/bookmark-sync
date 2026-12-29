@@ -13,20 +13,24 @@ let applyingBookmarks = false;
 let mutationTimer;
 
 function preserveLocalLinks(tree, local) {
-  function restore(nodes, previous) {
-    const folders = new Map(previous.filter((node) => 'children' in node).map((node) => [node.title, node.children]));
-    const urls = new Set();
-    const result = nodes.map((node) => 'children' in node
-      ? { title: node.title, children: restore(node.children, folders.get(node.title) ?? []) }
-      : node);
-    previous.forEach((node, index) => {
-      if (!('url' in node) || !isExecutableUrl(node.url) || urls.has(canonicalUrl(node.url))) return;
-      urls.add(canonicalUrl(node.url));
-      result.splice(index, 0, node);
-    });
-    return result;
+  function restore(nodes, previous, orphans) {
+    const result = structuredClone(nodes);
+    const collect = (source, target) => {
+      const urls = new Set();
+      source.forEach((node, index) => {
+        if ('children' in node) {
+          collect(node.children, target?.find((folder) => 'children' in folder && folder.title === node.title)?.children);
+        } else if (isExecutableUrl(node.url) && !urls.has(canonicalUrl(node.url))) {
+          urls.add(canonicalUrl(node.url));
+          if (target) target.splice(index, 0, node);
+          else orphans.push(node);
+        }
+      });
+    };
+    collect(previous, result);
+    return [...result, ...orphans];
   }
-  return Object.fromEntries(rootKeys.map((key) => [key, restore(tree[key], local[key])]));
+  return Object.fromEntries(rootKeys.map((key) => [key, restore(tree[key], local[key], [])]));
 }
 
 async function applyTree(tree, local) {
