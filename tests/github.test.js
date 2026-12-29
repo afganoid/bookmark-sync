@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGist, defaults, readRemote, testConnection, writeRemote } from '../extension/lib/github.js';
+import {
+  createGist, defaults, findBookmarkSyncGist, getAuthenticatedUser, pollDeviceFlow, readRemote,
+  startDeviceFlow, testConnection, writeRemote,
+} from '../extension/lib/github.js';
 
 const gist = { ...defaults, token: 'test-token', gistId: 'abc123' };
 const repo = { ...gist, mode: 'repo', owner: 'usuario', repo: 'archivo', path: 'datos/marcadores ñ.html' };
@@ -23,6 +26,80 @@ function mock(...expected) {
   };
   return { fetcher, calls };
 }
+
+test('loads the authenticated account and reports invalid or absent credentials', async () => {
+  const avatarUrl = 'https://avatars.githubusercontent.com/u/123';
+  const { fetcher } = mock(
+    ['GET', '/user', { login: 'octocat', name: null, avatar_url: avatarUrl }],
+    ['GET', '/user', {}, 401],
+  );
+  assert.deepEqual(await getAuthenticatedUser(gist, fetcher), { login: 'octocat', name: null, avatarUrl });
+  await assert.rejects(getAuthenticatedUser(gist, fetcher), { status: 401 });
+  await assert.rejects(getAuthenticatedUser(defaults, fetcher), /Introduce un token/);
+});
+
+test('detects a private Gist with bookmarks.html and prefers the Bookmark Sync description', async () => {
+  const matches = [
+    { ...privateGist, id: 'a', description: 'Otra copia', updated_at: '2026-05-20' },
+    { ...privateGist, id: 'b', description: 'Bookmark Sync', public: true },
+    { ...privateGist, id: 'c', description: 'Bookmark Sync', files: {} },
+    { ...privateGist, id: 'd', description: 'Bookmark Sync', updated_at: '2026-05-01' },
+  ];
+  const { fetcher } = mock(
+    ['GET', '/gists?per_page=100', matches],
+    ['GET', '/gists?per_page=100', matches.slice(0, 3)],
+    ['GET', '/gists?per_page=100', matches.slice(1, 3)],
+    ['GET', '/gists?per_page=100', [], 403],
+  );
+  assert.deepEqual(await findBookmarkSyncGist(gist, fetcher), { gistId: 'd', description: 'Bookmark Sync', updatedAt: '2026-05-01' });
+  assert.deepEqual(await findBookmarkSyncGist(gist, fetcher), { gistId: 'a', description: 'Otra copia', updatedAt: '2026-05-20' });
+  assert.equal(await findBookmarkSyncGist(gist, fetcher), null);
+  await assert.rejects(findBookmarkSyncGist(gist, fetcher), { status: 403 });
+});
+
+function mockDevice(path, body, payload, status = 200) {
+  return async (url, options) => {
+    assert.equal(url, 'https://github.com' + path);
+    assert.deepEqual(options, {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), redirect: 'error',
+    });
+    return { ok: status === 200, status, json: async () => payload };
+  };
+}
+
+test('starts Device Flow with a gist scope and validates the verification URL and expiry', async () => {
+  const path = '/login/device/code';
+  const payload = {
+    device_code: 'device-code', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device',
+    expires_in: 900, interval: 5,
+  };
+  assert.deepEqual(await startDeviceFlow('  client ', undefined, mockDevice(path, { client_id: 'client', scope: 'gist' }, payload)), {
+    deviceCode: 'device-code', userCode: 'ABCD-EFGH', verificationUri: 'https://github.com/login/device', expiresIn: 900, interval: 5,
+  });
+  await assert.rejects(startDeviceFlow(''), /Client ID/);
+  const invalid = { ...payload, verification_uri: 'https://example.org/login/device' };
+  await assert.rejects(startDeviceFlow('client', 'repo', mockDevice(path, { client_id: 'client', scope: 'repo' }, invalid)), /No se pudo obtener/);
+  await assert.rejects(startDeviceFlow('client', 'gist', mockDevice(path, { client_id: 'client', scope: 'gist' }, {}, 403)), { status: 403 });
+});
+
+test('polls Device Flow with the OAuth device grant and maps all documented outcomes', async () => {
+  const path = '/login/oauth/access_token';
+  const body = { client_id: 'client', device_code: 'code', grant_type: 'urn:ietf:params:oauth:grant-type:device_code' };
+  const poll = (payload, status) => pollDeviceFlow('client', 'code', mockDevice(path, body, payload, status));
+  assert.deepEqual(await poll({ access_token: 'token' }), { status: 'authorized', accessToken: 'token' });
+  for (const [error, expected] of [
+    ['authorization_pending', 'pending'], ['slow_down', 'slow_down'], ['expired_token', 'expired'], ['access_denied', 'denied'],
+  ]) {
+    const result = await poll({ error });
+    assert.equal(result.status, expected);
+    assert.ok(result.error);
+  }
+  assert.equal((await poll({ error: 'access_denied' }, 403)).status, 'denied');
+  await assert.rejects(poll({}), /no pudo completar/);
+  await assert.rejects(poll({}, 500), { status: 500 });
+  await assert.rejects(pollDeviceFlow('client', ''), /Genera un código/);
+});
 
 test('creates a secret Gist, reads the backup and patches just bookmarks.html', async () => {
   const { fetcher, calls } = mock(

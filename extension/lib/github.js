@@ -1,10 +1,12 @@
 const base = 'https://api.github.com';
 const gistRawOrigin = 'https://gist.githubusercontent.com';
-export const githubOrigins = [base + '/*', gistRawOrigin + '/*'];
+const deviceOrigin = 'https://github.com';
+export const githubApiOrigins = [base + '/*', gistRawOrigin + '/*'];
+export const githubOrigins = [...githubApiOrigins, deviceOrigin + '/*'];
 const gistFile = 'bookmarks.html';
 
 export const defaults = {
-  mode: 'gist', token: '', gistId: '',
+  mode: 'gist', token: '', clientId: '', gistId: '',
   owner: '', repo: '', branch: '', path: gistFile,
   dedupMode: 'global', autoSync: false, interval: 60,
 };
@@ -76,6 +78,68 @@ function encodeUtf8(value) {
 
 function decodeUtf8(value) {
   return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(value), (char) => char.charCodeAt(0)));
+}
+
+export async function getAuthenticatedUser(config, fetcher = fetch) {
+  const { login, name, avatar_url: avatarUrl } = await requestFor(config, fetcher)('/user');
+  return { login, name, avatarUrl };
+}
+
+export async function findBookmarkSyncGist(config, fetcher = fetch) {
+  const gists = await requestFor(config, fetcher)('/gists?per_page=100');
+  const candidates = gists.filter((gist) => gist.public === false && gist.files?.[gistFile]);
+  const match = candidates.find((gist) => gist.description === 'Bookmark Sync') ?? candidates[0];
+  return match ? { gistId: match.id, description: match.description, updatedAt: match.updated_at } : null;
+}
+
+async function requestDevice(path, body, fetcher) {
+  const response = await fetcher(deviceOrigin + path, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    redirect: 'error',
+  });
+  const payload = await response.json().catch(() => null);
+  return { response, payload };
+}
+
+export async function startDeviceFlow(clientId, scope = 'gist', fetcher = fetch) {
+  if (!clientId?.trim()) throw new Error('Introduce el Client ID de tu aplicación de GitHub.');
+  const { response, payload } = await requestDevice('/login/device/code', { client_id: clientId.trim(), scope }, fetcher);
+  if (!response.ok) throw new GitHubError(response.status);
+  const { device_code: deviceCode, user_code: userCode, verification_uri: verificationUri,
+    expires_in: expiresIn, interval } = payload ?? {};
+  if (typeof deviceCode !== 'string' || !deviceCode || typeof userCode !== 'string' || !userCode
+      || verificationUri !== deviceOrigin + '/login/device' || !Number.isFinite(expiresIn) || expiresIn <= 0
+      || !Number.isFinite(interval) || interval <= 0) {
+    throw new Error('No se pudo obtener el código. Revisa el Client ID y que Device Flow esté activado en GitHub.');
+  }
+  return { deviceCode, userCode, verificationUri, expiresIn, interval };
+}
+
+const deviceErrors = {
+  authorization_pending: ['pending', 'Esperando la autorización en GitHub…'],
+  slow_down: ['slow_down', 'GitHub pidió más tiempo entre comprobaciones.'],
+  expired_token: ['expired', 'El código caducó. Genera uno nuevo.'],
+  access_denied: ['denied', 'Se denegó la autorización en GitHub.'],
+};
+
+export async function pollDeviceFlow(clientId, deviceCode, fetcher = fetch) {
+  if (!clientId?.trim() || !deviceCode?.trim()) throw new Error('Genera un código antes de consultar la autorización.');
+  const { response, payload } = await requestDevice('/login/oauth/access_token', {
+    client_id: clientId.trim(),
+    device_code: deviceCode,
+    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+  }, fetcher);
+  if (response.ok && typeof payload?.access_token === 'string' && payload.access_token) {
+    return { status: 'authorized', accessToken: payload.access_token };
+  }
+  if (Object.hasOwn(deviceErrors, payload?.error)) {
+    const [status, error] = deviceErrors[payload.error];
+    return { status, error };
+  }
+  if (!response.ok) throw new GitHubError(response.status);
+  throw new Error('GitHub no pudo completar la autorización. Genera otro código y vuelve a intentarlo.');
 }
 
 export async function createGist(config, html, fetcher = fetch) {

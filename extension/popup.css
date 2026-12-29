@@ -1,8 +1,17 @@
 @import url("options.css");
 
-body { min-width: 310px; }
-main { padding: 1rem; margin: 0; }
-p { margin: .55rem 0; }
-.counts { display: flex; align-items: center; gap: .6rem; }
-.badge { background: #ffe8aa; color: #563900; border-radius: 1rem; padding: .2rem .55rem; }
-.actions { display: grid; gap: .45rem; margin-top: 1rem; }
+body { width: 340px; }
+.popup { display: grid; gap: .8rem; padding: .9rem; }
+.popup-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .65rem; }
+.popup h1 { margin-bottom: .28rem; font-size: 1.23rem; }
+.popup .connection { font-size: .79rem; }
+.icon-button { padding: 0; width: 2.4rem; min-height: 2.4rem; }
+.summary { padding: .8rem .9rem; }
+.count { font-size: 2.05rem; line-height: 1.15; font-weight: 760; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.badges { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.badge { margin-top: .45rem; background: var(--warning-bg); color: var(--warning); border-radius: 1rem; padding: .2rem .5rem; font-size: .74rem; font-weight: 650; }
+#non-syncable { background: var(--secondary); color: var(--muted); border: 1px solid var(--border); cursor: help; }
+#last-sync { margin: .65rem 0 0; font-size: .76rem; }
+.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.actions button[data-action="sync"], .actions button[data-action="cleanupLocal"] { grid-column: 1 / -1; }
+.actions button[data-action="sync"] { min-height: 2.75rem; }

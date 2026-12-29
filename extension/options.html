@@ -8,53 +8,85 @@
   <script type="module" src="options.js"></script>
 </head>
 <body>
-  <main>
-    <h1>Configuración de Bookmark Sync</h1>
+  <main class="options">
+    <header class="page-header">
+      <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 20V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v15l-6-4-6 4Z"/></svg></span>
+      <div><p class="eyebrow">Bookmark Sync</p><h1>Configuración</h1><p class="help">Elige dónde guardar tus marcadores y cómo sincronizarlos.</p></div>
+    </header>
     <form id="settings">
-      <fieldset>
-        <legend>Destino en GitHub</legend>
+      <section class="card" aria-labelledby="account-heading">
+        <h2 id="account-heading">Cuenta de GitHub</h2>
+        <p id="account-status" class="connection" role="status" data-state="neutral">Sin conectar</p>
         <label for="token">Token de acceso personal (PAT)</label>
         <input id="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="token-help">
         <p class="help" id="token-help">El token se guarda en el perfil de este navegador. Para un Gist usa un PAT clásico con permiso <code>gist</code>; para un repositorio, un token con permiso de lectura y escritura de contenidos.</p>
-        <label for="mode">Tipo de destino</label>
-        <select id="mode">
-          <option value="gist">Gist privado</option>
-          <option value="repo">Repositorio</option>
-        </select>
+        <a class="button" href="https://github.com/settings/tokens/new?description=Bookmark+Sync&amp;scopes=gist" target="_blank" rel="noopener noreferrer">Crear token rápido en GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/></svg></a>
+        <details class="device">
+          <summary>Iniciar sesión con código (GitHub Device Flow)</summary>
+          <label for="clientId">Client ID de tu aplicación OAuth de GitHub</label>
+          <input id="clientId" type="text" autocomplete="off" spellcheck="false" aria-describedby="device-help">
+          <p class="help" id="device-help">Activa Device Flow en tu aplicación OAuth. Este inicio de sesión solo solicita acceso a Gists.</p>
+          <button type="button" id="device-start">Generar código</button>
+          <div id="device-challenge" class="challenge" hidden>
+            <div class="actions-row">
+              <code id="device-code" class="device-code" aria-label="Código de verificación"></code>
+              <button type="button" id="device-copy">Copiar código</button>
+            </div>
+            <p class="help">Abre GitHub e introduce el código. Mantén esta página abierta hasta completar la autorización.</p>
+            <div class="actions-row">
+              <a class="button" id="device-link" target="_blank" rel="noopener noreferrer">Abrir GitHub</a>
+              <button type="button" id="device-cancel">Cancelar</button>
+            </div>
+          </div>
+          <p id="device-status" class="notice" role="status"></p>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="destination-heading">
+        <h2 id="destination-heading">Destino</h2>
+        <p class="help">Elige dónde se guarda el archivo de marcadores en GitHub.</p>
+        <fieldset class="segments">
+          <legend class="sr-only">Tipo de destino</legend>
+          <label><input type="radio" name="mode" value="gist" checked><span>Gist privado</span></label>
+          <label><input type="radio" name="mode" value="repo"><span>Repositorio</span></label>
+        </fieldset>
         <div id="gist">
           <label for="gistId">ID del Gist</label>
           <input id="gistId" type="text" spellcheck="false" aria-describedby="gist-help">
           <p class="help" id="gist-help">Un Gist secreto no está cifrado: cualquiera con el enlace puede abrirlo.</p>
-          <button type="button" id="create">Crear Gist privado</button>
+          <div class="actions-row">
+            <button type="button" id="find">Detectar mi Gist</button>
+            <button type="button" id="create">Crear Gist privado</button>
+          </div>
         </div>
         <div id="repo-fields" hidden>
-          <label for="owner">Propietario</label>
-          <input id="owner" type="text" spellcheck="false">
-          <label for="repo">Repositorio</label>
-          <input id="repo" type="text" spellcheck="false">
+          <div class="field-pair">
+            <div><label for="owner">Propietario</label><input id="owner" type="text" spellcheck="false"></div>
+            <div><label for="repo">Repositorio</label><input id="repo" type="text" spellcheck="false"></div>
+          </div>
           <label for="branch">Rama</label>
           <input id="branch" type="text" placeholder="Rama predeterminada si está vacío" spellcheck="false">
           <label for="path">Ruta del archivo</label>
           <input id="path" type="text" placeholder="bookmarks.html" spellcheck="false">
         </div>
-      </fieldset>
+      </section>
 
-      <fieldset>
-        <legend>Sincronización</legend>
+      <section class="card" aria-labelledby="sync-heading">
+        <h2 id="sync-heading">Sincronización</h2>
         <label for="dedupMode">Eliminar duplicados</label>
         <select id="dedupMode">
           <option value="global">Global (una copia por URL)</option>
           <option value="per-folder">Por carpeta (una copia por URL en cada carpeta)</option>
         </select>
-        <label class="checkbox"><input id="autoSync" type="checkbox"> Sincronizar automáticamente</label>
+        <label class="toggle"><input id="autoSync" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span> Sincronizar automáticamente</label>
         <label for="interval">Intervalo (minutos)</label>
         <input id="interval" type="number" min="5" step="1">
-      </fieldset>
-      <div class="form-actions">
-        <button class="primary" type="submit">Guardar</button>
+      </section>
+      <div class="form-actions actions-row">
+        <button class="primary" type="submit" id="save">Guardar</button>
         <button type="button" id="test">Probar conexión</button>
       </div>
-      <p id="notice" role="status"></p>
+      <p id="notice" class="notice" role="status"></p>
     </form>
   </main>
 </body>

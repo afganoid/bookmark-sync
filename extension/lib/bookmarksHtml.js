@@ -1,4 +1,4 @@
-import { emptyTree, rootForName, rootKeys } from './normalize.js';
+import { emptyTree, isExecutableUrl, rootForName, rootKeys } from './normalize.js';
 
 const labels = { toolbar: 'Bookmarks Bar', other: 'Other Bookmarks', mobile: 'Mobile Bookmarks' };
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
@@ -92,7 +92,7 @@ export function parseBookmarksHtml(html) {
       if (name === 'a') {
         const url = entry.attrs.get('href')?.replace(/^[\s\u0000-\u001f\u007f-\u009f]+|[\s\u0000-\u001f\u007f-\u009f]+$/g, '');
         if (!url) throw new Error('El HTML contiene un marcador sin URL.');
-        if (!/^(?:javascript|vbscript|data):/i.test(url.replace(/[\t\r\n]/g, ''))) current.push({ title, url });
+        if (!isExecutableUrl(url)) current.push({ title, url });
       } else {
         const key = lists.length === 1
           && (entry.attrs.get('personal_toolbar_folder')?.toLowerCase() === 'true'

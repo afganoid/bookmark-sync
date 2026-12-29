@@ -8,19 +8,28 @@
   <script type="module" src="popup.js"></script>
 </head>
 <body>
-  <main>
-    <h1>Bookmark Sync</h1>
-    <p id="connection">Comprobando configuración…</p>
-    <p id="last-sync">Última sincronización: —</p>
-    <p class="counts"><span id="count">— marcadores</span><span id="duplicates" class="badge" hidden></span></p>
+  <main class="popup">
+    <header class="popup-header">
+      <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 20V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v15l-6-4-6 4Z"/></svg></span>
+      <div><h1>Bookmark Sync</h1><p id="connection" class="connection" data-state="neutral">Comprobando configuración…</p></div>
+      <button type="button" id="settings" class="icon-button" aria-label="Configuración" title="Configuración"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.7 2.3 2 .9L19 5l2 3.5-1.7 1.7v2.4l1.7 1.8-2 3.5-2.3-.8-2 .9L14 21h-4l-.7-3-2-.9-2.3.8-2-3.5 1.7-1.8v-2.4L3 8.5 5 5l2.3 1.2 2-.9L10 3Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+    </header>
+    <section class="card summary" aria-labelledby="summary-heading">
+      <h2 class="eyebrow" id="summary-heading">Marcadores locales</h2>
+      <p class="count" id="count">—</p>
+      <div class="badges">
+        <span id="duplicates" class="badge" hidden></span>
+        <span id="non-syncable" class="badge" title="Estos marcadores no se copian a otros navegadores: Bookmark Sync descarta enlaces javascript:, vbscript: y data: al leer la copia remota." hidden></span>
+      </div>
+      <p id="last-sync" class="help">Última sincronización: —</p>
+    </section>
     <div class="actions">
-      <button type="button" class="primary" data-action="sync" disabled>Sincronizar (combinar)</button>
-      <button type="button" data-action="upload" disabled>Subir a GitHub</button>
-      <button type="button" data-action="download" disabled>Bajar de GitHub</button>
-      <button type="button" data-action="cleanupLocal" disabled>Limpiar duplicados locales</button>
+      <button type="button" class="primary" data-action="sync" title="Combinar los marcadores locales con los de GitHub" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8a8 8 0 0 0-13-3L4 8m0-4v4h4m-4 8a8 8 0 0 0 13 3l3-3m0 4v-4h-4"/></svg>Sincronizar ahora</button>
+      <button type="button" data-action="upload" title="Subir a GitHub" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 16v4h14v-4"/></svg>Subir</button>
+      <button type="button" data-action="download" title="Bajar de GitHub" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>Bajar</button>
+      <button type="button" data-action="cleanupLocal" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14m-9-3h4m3 3-1 13H8L7 7m4 4v5m2-5v5"/></svg>Limpiar duplicados</button>
     </div>
-    <p id="notice" role="status"></p>
-    <button type="button" id="settings" class="link">Configuración</button>
+    <p id="notice" class="notice" role="status"></p>
   </main>
 </body>
 </html>

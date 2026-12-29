@@ -19,6 +19,10 @@ export function emptyTree() {
   return Object.fromEntries(rootKeys.map((key) => [key, []]));
 }
 
+export function isExecutableUrl(url) {
+  return /^(?:javascript|vbscript|data):/i.test(url.trim().replace(/[\t\r\n]/g, ''));
+}
+
 export function canonicalUrl(url) {
   const value = url.trim();
   try {
@@ -34,7 +38,9 @@ export function canonicalUrl(url) {
 }
 
 export function deduplicateTree(tree, { mode = 'global' } = {}) {
-  const stats = { originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0 };
+  const stats = {
+    originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0, nonSyncableBookmarks: 0,
+  };
   const globalUrls = new Set();
 
   function clean(nodes, root) {
@@ -65,6 +71,7 @@ export function deduplicateTree(tree, { mode = 'global' } = {}) {
     for (const node of combined) {
       if ('url' in node) {
         stats.originalBookmarks++;
+        if (isExecutableUrl(node.url)) stats.nonSyncableBookmarks++;
         const key = canonicalUrl(node.url);
         if (!urls.has(key)) {
           urls.add(key);
