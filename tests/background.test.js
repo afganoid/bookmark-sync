@@ -146,6 +146,7 @@ test('startup and debounced mutations propagate edits and deletions without echo
   let writes = 0, reads = 0, changes = 0;
   const bookmarklet = { title: 'Local only', url: 'javascript:void(0)', id: 'private-local' };
   let id = 100;
+  let concurrentBookmark;
   const storage = { config };
   t.mock.method(globalThis, 'fetch', async (_url, { method, body }) => {
     if (method === 'PATCH') {
@@ -171,6 +172,10 @@ test('startup and debounced mutations propagate edits and deletions without echo
         assert.equal(parentId, '1');
         const item = { ...node, id: String(++id) };
         local.push(item);
+        if (concurrentBookmark) {
+          local.push(concurrentBookmark);
+          concurrentBookmark = undefined;
+        }
         changes++;
         handlers.onCreated();
         return item;
@@ -243,4 +248,12 @@ test('startup and debounced mutations propagate edits and deletions without echo
   assert.deepEqual(local.map(({ title }) => title), ['Renamed', 'Local only']);
   assert.equal(local[1].url, bookmarklet.url);
   assert.ok(!remote.includes(bookmarklet.url));
+
+  concurrentBookmark = { ...b, id: 'user-created' };
+  remote = html([a]);
+  await handlers.startup();
+  assert.ok(local.some(({ id }) => id === 'user-created'));
+  assert.equal(remote, html([a]));
+  await handlers.startup();
+  assert.equal(remote, html([a, b]));
 });

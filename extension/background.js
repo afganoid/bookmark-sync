@@ -129,14 +129,17 @@ async function run(action, input, deviceCode, editor) {
   const shouldWrite = action === 'upload' || (action === 'sync' && localChanged);
   if (shouldWrite && remote.html !== html) await writeRemote(config, html, remote);
   const shouldApply = action === 'download' || (action === 'sync' && (!baseline || remoteChanged));
+  let appliedHtml = localHtml;
   if (shouldApply) {
-    await applyTree(preserveLocalLinks(result, local), local);
+    const appliedTree = preserveLocalLinks(result, local);
+    await applyTree(appliedTree, local);
+    appliedHtml = serializeBookmarksHtml(clean(appliedTree));
   }
   await webExtension.storage.local.set({
     lastSync: { at: Date.now(), error: '' },
     syncState: {
       destination, baselineHtml: html, remoteHtml: shouldWrite ? html : remote.html,
-      localHtml: shouldApply ? serializeBookmarksHtml(clean(await readBrowserTree())) : localHtml,
+      localHtml: appliedHtml,
     },
   });
   return { message: 'Operación completada.' };
