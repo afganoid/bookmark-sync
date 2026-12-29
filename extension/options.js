@@ -121,11 +121,19 @@ async function poll(flow) {
     if (result.status === 'authorized') {
       const { config } = await webExtension.storage.local.get('config');
       if (deviceFlow !== flow) return;
-      flow.saving = true;
-      updateButtons();
-      await webExtension.storage.local.set({ config: { ...config, clientId: flow.clientId, token: result.accessToken } });
+      const keepRepository = config?.mode === 'repo';
+      if (keepRepository) {
+        mode.value = 'gist';
+        updateFields();
+      } else {
+        flow.saving = true;
+        updateButtons();
+        await webExtension.storage.local.set({ config: { ...config, clientId: flow.clientId, token: result.accessToken } });
+      }
       token.value = result.accessToken;
-      finishDevice('Sesión iniciada y token guardado en este navegador.');
+      finishDevice(keepRepository
+        ? 'Sesión iniciada. Configura el Gist y pulsa Guardar para usarlo. Tu repositorio sigue configurado hasta entonces.'
+        : 'Sesión iniciada y token guardado en este navegador.');
       void refreshAccount();
     } else if (result.status === 'pending' || result.status === 'slow_down') {
       if (result.status === 'slow_down') flow.interval += 5_000;
@@ -197,7 +205,9 @@ deviceStart.addEventListener('click', () => busy(async () => {
   const result = await action('startDeviceFlow', { clientId: value });
   const expiresAt = Date.now() + result.expiresIn * 1_000;
   const { config } = await webExtension.storage.local.get('config');
-  await webExtension.storage.local.set({ config: { ...config, clientId: value } });
+  if (config?.mode !== 'repo') {
+    await webExtension.storage.local.set({ config: { ...config, clientId: value } });
+  }
   clientId.value = value;
   deviceFlow = { deviceCode: result.deviceCode, clientId: value, interval: result.interval * 1_000, expiresAt };
   get('device-code').textContent = result.userCode;
