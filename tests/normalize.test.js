@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalUrl, deduplicateTree, emptyTree, isExecutableUrl, mergeTrees, rootForName } from '../extension/lib/normalize.js';
+import { canonicalUrl, deduplicateTree, emptyTree, isExecutableUrl, mergeTrees, mergeTreesThreeWay, rootForName } from '../extension/lib/normalize.js';
 
 const bookmark = (url, title = url) => ({ title, url });
 const folder = (title, ...children) => ({ title, children });
@@ -95,4 +95,36 @@ test('two browsers converge to the same stored order, including inside shared fo
   const nextA = mergeTrees(syncedA, syncedB).tree;
   assert.deepEqual(nextA, syncedB);
   assert.deepEqual(mergeTrees(syncedB, nextA).tree, nextA);
+});
+
+test('three-way merge keeps local reorder, remote deletions and new entries on both sides', () => {
+  const [a, b, c, d, e] = [...'abcde'].map((key) => bookmark(`https://${key}.example/`));
+  const tree = (...children) => ({ ...emptyTree(), toolbar: [folder('List', ...children)] });
+  const base = tree(a, b, c);
+  assert.deepEqual(mergeTreesThreeWay(base, tree(c, b, a, d), tree(a, c, e)).tree, tree(c, e, a, d));
+  assert.deepEqual(mergeTreesThreeWay(base, tree(c, b, a), tree(b, a, c)).tree, tree(b, a, c));
+  assert.deepEqual(mergeTreesThreeWay(base, emptyTree(), base).tree, emptyTree());
+  assert.deepEqual(mergeTreesThreeWay(base, emptyTree(), tree(a, b, c, d)).tree, tree(d));
+});
+
+test('three-way merge propagates a cross-root move while retaining unrelated remote work', () => {
+  const baseline = { ...emptyTree(), toolbar: [first] };
+  const local = { ...emptyTree(), other: [first] };
+  const remote = { ...baseline, mobile: [second] };
+  assert.deepEqual(mergeTreesThreeWay(baseline, local, remote).tree, { ...local, mobile: [second] });
+});
+
+test('three-way merge carries title edits to a concurrently moved URL without retaining the old copy', () => {
+  const base = { ...emptyTree(), toolbar: [first] };
+  const edited = { ...base, toolbar: [{ ...first, title: 'Edited' }, second] };
+  const moved = { ...emptyTree(), other: [folder('Work', { ...first, url: 'https://example.com/' })] };
+  const result = {
+    ...emptyTree(), toolbar: [second], other: [folder('Work', { title: 'Edited', url: 'https://example.com/' })],
+  };
+  for (const mode of ['global', 'per-folder']) {
+    assert.deepEqual(mergeTreesThreeWay(base, moved, edited, { mode }).tree, result);
+    assert.deepEqual(mergeTreesThreeWay(base, edited, moved, { mode }).tree, result);
+  }
+  assert.equal(edited.toolbar[0].title, 'Edited');
+  assert.equal(moved.other[0].children[0].title, first.title);
 });

@@ -12,6 +12,16 @@ export const defaults = {
   dedupMode: 'global', autoSync: false, interval: 60,
 };
 
+export function destinationKey(config) {
+  return JSON.stringify(config.mode === 'gist'
+    ? ['gist', config.gistId.toLowerCase()]
+    : ['repo', config.owner.toLowerCase(), config.repo.toLowerCase(), config.branch, config.path]);
+}
+
+export function isConfigured(config) {
+  return Boolean(config?.token?.trim() && (config.mode === 'repo' ? config.owner && config.repo : config.gistId));
+}
+
 export class GitHubError extends Error {
   constructor(status) {
     const hint = {
