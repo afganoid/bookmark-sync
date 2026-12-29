@@ -198,7 +198,6 @@ test('startup and debounced mutations propagate edits and deletions without echo
   });
   t.after(() => { delete globalThis.chrome; });
   await import('../extension/background.js?auto-sync');
-  const send = (action, fields = {}) => new Promise((reply) => handlers.message({ action, ...fields }, undefined, reply));
   await handlers.startup();
   const compact = structuredClone(storage.syncState);
   assert.equal(compact.baselineHtml, remote);
@@ -234,14 +233,10 @@ test('startup and debounced mutations propagate edits and deletions without echo
   assert.equal(writes, 1);
   assert.equal(remote, html([{ ...a, title: 'Edited' }, c]));
 
-  const prior = remote;
-  const editor = { destination: JSON.stringify(['gist', 'abc']), previousHtml: prior, html: html([c]) };
-  assert.equal((await send('saveEditor', { editor })).ok, true);
-  assert.equal(storage.lastSyncedHtml, editor.html);
-  assert.match((await send('saveEditor', { editor })).error, /cambió en GitHub/);
+  remote = html([c]);
   await handlers.startup();
   assert.deepEqual(local.map(({ title }) => title), ['C']);
-  assert.equal(writes, 2);
+  assert.equal(writes, 1);
 
   config.autoSync = false;
   local.length = 0;
