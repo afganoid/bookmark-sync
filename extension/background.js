@@ -12,6 +12,24 @@ let isSyncing = false;
 let applyingBookmarks = false;
 let mutationTimer;
 
+async function fingerprint(html) {
+  if (html === null) return null;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(html));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function readBaseline(state, destination) {
+  if (!state || state.destination !== destination) return undefined;
+  if (Object.hasOwn(state, 'remoteFingerprint')) return state;
+  const [localFingerprint, remoteFingerprint] = await Promise.all([
+    fingerprint(state.localHtml ?? state.baselineHtml),
+    fingerprint(state.remoteHtml),
+  ]);
+  const compact = { destination, baselineHtml: state.baselineHtml, localFingerprint, remoteFingerprint };
+  await webExtension.storage.local.set({ syncState: compact });
+  return compact;
+}
+
 function preserveLocalLinks(tree, local) {
   function restore(nodes, previous, orphans) {
     const result = structuredClone(nodes);
@@ -73,7 +91,7 @@ async function run(action, input, deviceCode, editor) {
 
   const destination = destinationKey(config);
   const { syncState } = await webExtension.storage.local.get('syncState');
-  const baseline = syncState?.destination === destination ? syncState : undefined;
+  const baseline = await readBaseline(syncState, destination);
   const syncOptions = { ...options, keepEmpty: true, syncableOnly: true };
   const clean = (tree) => deduplicateTree(tree, syncOptions).tree;
   if (action === 'saveEditor') {
@@ -85,7 +103,8 @@ async function run(action, input, deviceCode, editor) {
     if (!base && remote.html !== null) {
       const baselineHtml = serializeBookmarksHtml(clean(parseBookmarksHtml(remote.html)));
       if (serializeBookmarksHtml(clean(await readBrowserTree())) === baselineHtml) {
-        base = { destination, remoteHtml: remote.html, baselineHtml };
+        const [localFingerprint, remoteFingerprint] = await Promise.all([fingerprint(baselineHtml), fingerprint(remote.html)]);
+        base = { destination, baselineHtml, localFingerprint, remoteFingerprint };
       }
     }
     await writeRemote(config, editor.html, remote);
@@ -108,8 +127,9 @@ async function run(action, input, deviceCode, editor) {
   if (action === 'download' && remote.html === null) throw new Error('No hay un archivo de marcadores en GitHub.');
   const localTree = clean(local);
   const localHtml = serializeBookmarksHtml(localTree);
-  const localChanged = localHtml !== (baseline?.localHtml ?? baseline?.baselineHtml);
-  const remoteChanged = remote.html !== baseline?.remoteHtml;
+  const [localFingerprint, remoteFingerprint] = await Promise.all([fingerprint(localHtml), fingerprint(remote.html)]);
+  const localChanged = localFingerprint !== baseline?.localFingerprint;
+  const remoteChanged = remoteFingerprint !== baseline?.remoteFingerprint;
   if (action === 'sync' && !localChanged && !remoteChanged) {
     const { lastSync } = await webExtension.storage.local.get('lastSync');
     if (lastSync?.error) await webExtension.storage.local.set({ lastSync: { at: Date.now(), error: '' } });
@@ -129,17 +149,17 @@ async function run(action, input, deviceCode, editor) {
   const shouldWrite = action === 'upload' || (action === 'sync' && localChanged);
   if (shouldWrite && remote.html !== html) await writeRemote(config, html, remote);
   const shouldApply = action === 'download' || (action === 'sync' && (!baseline || remoteChanged));
-  let appliedHtml = localHtml;
+  let appliedFingerprint = localFingerprint;
   if (shouldApply) {
     const appliedTree = preserveLocalLinks(result, local);
     await applyTree(appliedTree, local);
-    appliedHtml = serializeBookmarksHtml(clean(appliedTree));
+    appliedFingerprint = await fingerprint(serializeBookmarksHtml(clean(appliedTree)));
   }
   await webExtension.storage.local.set({
     lastSync: { at: Date.now(), error: '' },
     syncState: {
-      destination, baselineHtml: html, remoteHtml: shouldWrite ? html : remote.html,
-      localHtml: appliedHtml,
+      destination, baselineHtml: html, remoteFingerprint: shouldWrite ? await fingerprint(html) : remoteFingerprint,
+      localFingerprint: appliedFingerprint,
     },
   });
   return { message: 'Operación completada.' };

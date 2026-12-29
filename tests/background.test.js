@@ -147,6 +147,7 @@ test('startup and debounced mutations propagate edits and deletions without echo
   const bookmarklet = { title: 'Local only', url: 'javascript:void(0)', id: 'private-local' };
   let id = 100;
   let concurrentBookmark;
+  let completedSync;
   const storage = { config };
   t.mock.method(globalThis, 'fetch', async (_url, { method, body }) => {
     if (method === 'PATCH') {
@@ -160,7 +161,10 @@ test('startup and debounced mutations propagate edits and deletions without echo
     storage: {
       local: {
         get: async (key) => ({ [key]: storage[key] }),
-        set: async (data) => Object.assign(storage, data),
+        set: async (data) => {
+          Object.assign(storage, data);
+          if (data.lastSync && data.syncState) completedSync?.();
+        },
       },
       onChanged: event('storage'),
     },
@@ -196,7 +200,13 @@ test('startup and debounced mutations propagate edits and deletions without echo
   await import('../extension/background.js?auto-sync');
   const send = (action, fields = {}) => new Promise((reply) => handlers.message({ action, ...fields }, undefined, reply));
   await handlers.startup();
+  const compact = structuredClone(storage.syncState);
+  assert.equal(compact.baselineHtml, remote);
+  assert.match(compact.localFingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(compact.remoteFingerprint, compact.localFingerprint);
+  storage.syncState = { destination: compact.destination, baselineHtml: remote, remoteHtml: remote, localHtml: remote };
   await handlers.startup();
+  assert.deepEqual(storage.syncState, compact);
   assert.deepEqual([reads, writes, changes], [2, 0, 0]);
 
   remote = html([c, a]);
@@ -216,8 +226,11 @@ test('startup and debounced mutations propagate edits and deletions without echo
   t.mock.timers.tick(4999);
   await flush();
   assert.equal(writes, 0);
+  const synced = new Promise((resolve) => { completedSync = resolve; });
   t.mock.timers.tick(1);
+  await synced;
   await flush();
+  completedSync = undefined;
   assert.equal(writes, 1);
   assert.equal(remote, html([{ ...a, title: 'Edited' }, c]));
 
