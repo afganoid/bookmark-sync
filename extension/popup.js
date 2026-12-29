@@ -46,10 +46,6 @@ async function refresh() {
 }
 
 get('settings').addEventListener('click', () => webExtension.runtime.openOptionsPage());
-get('open-editor').addEventListener('click', () => {
-  webExtension.tabs.create({ url: webExtension.runtime.getURL('editor.html') })
-    .catch((error) => notice(error.message, true));
-});
 for (const button of buttons) {
   button.addEventListener('click', async () => {
     const { action } = button.dataset;

@@ -78,7 +78,7 @@ async function backgroundAlarmSetup() {
   }
 }
 
-async function run(action, input, deviceCode, editor) {
+async function run(action, input, deviceCode) {
   if (action === 'startDeviceFlow') return startDeviceFlow(githubClientId);
   if (action === 'pollDeviceFlow') return pollDeviceFlow(githubClientId, deviceCode);
   const { config: saved } = await webExtension.storage.local.get('config');
@@ -94,26 +94,6 @@ async function run(action, input, deviceCode, editor) {
   const baseline = await readBaseline(syncState, destination);
   const syncOptions = { ...options, keepEmpty: true, syncableOnly: true };
   const clean = (tree) => deduplicateTree(tree, syncOptions).tree;
-  if (action === 'saveEditor') {
-    if (editor.destination !== destination) throw new Error('Cambió el destino de GitHub. Vuelve a abrir el editor.');
-    const remote = await readRemote(config);
-    if (remote.html !== editor.previousHtml) throw new Error('El archivo cambió en GitHub. Recarga antes de guardar.');
-    parseBookmarksHtml(editor.html);
-    let base = baseline;
-    if (!base && remote.html !== null) {
-      const baselineHtml = serializeBookmarksHtml(clean(parseBookmarksHtml(remote.html)));
-      if (serializeBookmarksHtml(clean(await readBrowserTree())) === baselineHtml) {
-        const [localFingerprint, remoteFingerprint] = await Promise.all([fingerprint(baselineHtml), fingerprint(remote.html)]);
-        base = { destination, baselineHtml, localFingerprint, remoteFingerprint };
-      }
-    }
-    await writeRemote(config, editor.html, remote);
-    await webExtension.storage.local.set({
-      lastSyncedHtml: editor.html,
-      ...(base ? { syncState: base } : {}),
-    });
-    return { html: editor.html };
-  }
 
   const local = await readBrowserTree();
   if (action === 'scanLocal') return deduplicateTree(local, options).stats;
@@ -167,12 +147,12 @@ async function run(action, input, deviceCode, editor) {
 
 const accountActions = new Set(['getUser', 'findGist', 'startDeviceFlow', 'pollDeviceFlow']);
 
-async function dispatch(action, input, deviceCode, editor) {
+async function dispatch(action, input, deviceCode) {
   if (accountActions.has(action)) return run(action, input, deviceCode);
   if (isSyncing) throw new Error('Hay otra operación en curso. Vuelve a intentarlo.');
   isSyncing = true;
   try {
-    return await run(action, input, deviceCode, editor);
+    return await run(action, input, deviceCode);
   } catch (error) {
     if (['sync', 'upload', 'download'].includes(action)) {
       const { lastSync } = await webExtension.storage.local.get('lastSync');
@@ -184,10 +164,10 @@ async function dispatch(action, input, deviceCode, editor) {
   }
 }
 
-const actions = new Set(['sync', 'upload', 'download', 'saveEditor', 'cleanupLocal', 'scanLocal', 'testConnection', 'createGist', ...accountActions]);
-webExtension.runtime.onMessage.addListener(({ action, config, deviceCode, editor } = {}, _sender, reply) => {
+const actions = new Set(['sync', 'upload', 'download', 'cleanupLocal', 'scanLocal', 'testConnection', 'createGist', ...accountActions]);
+webExtension.runtime.onMessage.addListener(({ action, config, deviceCode } = {}, _sender, reply) => {
   if (!actions.has(action)) return false;
-  dispatch(action, action === 'saveEditor' ? undefined : config, deviceCode, editor).then(
+  dispatch(action, config, deviceCode).then(
     (value) => reply({ ok: true, value }),
     (error) => reply({ ok: false, error: error.message }),
   );
