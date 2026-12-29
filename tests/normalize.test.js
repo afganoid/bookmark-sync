@@ -60,3 +60,20 @@ test('repeated merges are idempotent in both modes and accept an empty backup', 
     });
   }
 });
+
+test('two browsers converge to the same stored order, including inside shared folders', () => {
+  const a = bookmark('https://a.example/');
+  const b = bookmark('https://b.example/');
+  const c = bookmark('https://c.example/');
+  const initialRemote = { ...emptyTree(), toolbar: [folder('List', b, a)] };
+  const browserA = { ...emptyTree(), toolbar: [folder('LIST', a, b)] };
+  const browserB = { ...emptyTree(), toolbar: [folder('list', a, c, b)] };
+
+  const syncedA = mergeTrees(browserA, initialRemote).tree;
+  assert.deepEqual(syncedA, initialRemote);
+  const syncedB = mergeTrees(browserB, syncedA).tree;
+  assert.deepEqual(syncedB, { ...emptyTree(), toolbar: [folder('List', b, a, c)] });
+  const nextA = mergeTrees(syncedA, syncedB).tree;
+  assert.deepEqual(nextA, syncedB);
+  assert.deepEqual(mergeTrees(syncedB, nextA).tree, nextA);
+});

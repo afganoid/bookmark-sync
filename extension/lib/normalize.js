@@ -88,6 +88,6 @@ export function deduplicateTree(tree, { mode = 'global' } = {}) {
 
 export function mergeTrees(localTree, remoteTree, options) {
   const combined = emptyTree();
-  for (const key of rootKeys) combined[key] = [...(localTree[key] ?? []), ...(remoteTree[key] ?? [])];
+  for (const key of rootKeys) combined[key] = [...(remoteTree[key] ?? []), ...(localTree[key] ?? [])];
   return deduplicateTree(combined, options);
 }

@@ -1,4 +1,6 @@
 const base = 'https://api.github.com';
+const gistRawOrigin = 'https://gist.githubusercontent.com';
+export const githubOrigins = [base + '/*', gistRawOrigin + '/*'];
 const gistFile = 'bookmarks.html';
 
 export const defaults = {
@@ -23,11 +25,11 @@ export class GitHubError extends Error {
 
 function requestFor(config, fetcher) {
   if (!config.token?.trim()) throw new Error('Introduce un token de GitHub en Configuración.');
-  return async (path, { method = 'GET', body } = {}) => {
-    const response = await fetcher(base + path, {
+  return async (path, { method = 'GET', body, accept = 'application/vnd.github+json', raw = false } = {}) => {
+    const response = await fetcher(raw ? path : base + path, {
       method,
       headers: {
-        Accept: 'application/vnd.github+json',
+        Accept: accept,
         Authorization: `Bearer ${config.token.trim()}`,
         'X-GitHub-Api-Version': '2022-11-28',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -36,7 +38,7 @@ function requestFor(config, fetcher) {
       redirect: 'error',
     });
     if (!response.ok) throw new GitHubError(response.status);
-    return response.json();
+    return raw ? response.text() : response.json();
   };
 }
 
@@ -91,6 +93,13 @@ export async function readRemote(config, fetcher = fetch) {
     const gist = privateGist(await request(gistPath(config)));
     const file = gist.files?.[gistFile];
     if (!file && !gist.truncated) return { html: null };
+    if (file?.truncated && file.raw_url) {
+      const url = new URL(file.raw_url);
+      if (url.origin !== gistRawOrigin || url.username || url.password) {
+        throw new Error('GitHub devolvió una URL no válida para el archivo del Gist.');
+      }
+      return { html: await request(url.href, { accept: 'text/plain', raw: true }) };
+    }
     if (!file || file.truncated || typeof file.content !== 'string') {
       throw new Error('El archivo del Gist es demasiado grande para sincronizarse con esta versión.');
     }
@@ -103,19 +112,22 @@ export async function readRemote(config, fetcher = fetch) {
   const endpoint = repo + file;
   let contents;
   try {
-    contents = await request(`${endpoint}?ref=${encodeURIComponent(branch)}`);
+    contents = await request(`${endpoint}?ref=${encodeURIComponent(branch)}`, { accept: 'application/vnd.github.object+json' });
   } catch (error) {
     if (error.status !== 404) throw error;
     await request(`${repo}/branches/${encodeURIComponent(branch)}`);
     return { html: null, branch };
   }
-  if (contents.type !== 'file' || typeof contents.sha !== 'string') {
+  if (contents.type !== 'file' || typeof contents.sha !== 'string' || !contents.sha) {
     throw new Error('La ruta de GitHub no apunta a un archivo de marcadores.');
   }
-  if (contents.encoding !== 'base64' || typeof contents.content !== 'string') {
+  const payload = contents.content
+    ? contents
+    : await request(`${repo}/git/blobs/${encodeURIComponent(contents.sha)}`);
+  if (payload.encoding !== 'base64' || typeof payload.content !== 'string') {
     throw new Error('No se puede leer el contenido del archivo; comprueba su tamaño.');
   }
-  return { html: decodeUtf8(contents.content), sha: contents.sha, branch };
+  return { html: decodeUtf8(payload.content), sha: contents.sha, branch };
 }
 
 export async function writeRemote(config, html, remote, fetcher = fetch) {

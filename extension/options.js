@@ -1,4 +1,4 @@
-import { defaults } from './lib/github.js';
+import { defaults, githubOrigins } from './lib/github.js';
 import { webExtension } from './lib/webExtension.js';
 
 const get = (id) => document.getElementById(id);
@@ -29,8 +29,8 @@ function notice(text, error = false) {
 }
 
 async function action(name, config) {
-  const granted = await webExtension.permissions.request({ origins: ['https://api.github.com/*'] });
-  if (!granted) throw new Error('Autoriza el acceso a api.github.com para sincronizar.');
+  const granted = await webExtension.permissions.request({ origins: githubOrigins });
+  if (!granted) throw new Error('Autoriza el acceso a los dominios de GitHub para sincronizar.');
   const response = await webExtension.runtime.sendMessage({ action: name, config });
   if (!response?.ok) throw new Error(response?.error ?? 'No se pudo comunicar con la extensión.');
   return response.value;

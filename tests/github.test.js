@@ -15,11 +15,11 @@ function mock(...expected) {
     calls.push({ url, ...options });
     assert.ok(entry, 'unexpected request: ' + url);
     const [method, path, payload, status = 200] = entry;
-    assert.equal(url, 'https://api.github.com' + path);
+    assert.equal(url, path.startsWith('https://') ? path : 'https://api.github.com' + path);
     assert.equal(options.method, method);
     assert.equal(options.headers.Authorization, 'Bearer test-token');
     assert.equal(options.redirect, 'error');
-    return { ok: status >= 200 && status < 300, status, json: async () => payload };
+    return { ok: status >= 200 && status < 300, status, json: async () => payload, text: async () => payload };
   };
   return { fetcher, calls };
 }
@@ -61,6 +61,26 @@ test('reports empty private Gist destinations and rejects public or truncated Gi
   assert.equal(calls.length, 6);
 });
 
+test('reads raw UTF-8 content of a large Gist and does not send the token to untrusted origins', async () => {
+  const raw = 'https://gist.githubusercontent.com/usuario/abc123/raw/revision/bookmarks.html';
+  const largeHtml = html + 'ñ'.repeat(600_000);
+  const descriptor = (raw_url) => ({ public: false, files: {
+    'bookmarks.html': { truncated: true, content: 'truncated', raw_url },
+  } });
+  const { fetcher, calls } = mock(
+    ['GET', '/gists/abc123', descriptor(raw)],
+    ['GET', raw, largeHtml],
+    ['GET', '/gists/abc123', descriptor('https://gist.githubusercontent.com.example.org/file')],
+    ['GET', '/gists/abc123', descriptor(raw)],
+    ['GET', raw, '', 403],
+  );
+  assert.equal((await readRemote(gist, fetcher)).html, largeHtml);
+  assert.equal(calls[1].headers.Accept, 'text/plain');
+  await assert.rejects(readRemote(gist, fetcher), /URL no válida/);
+  await assert.rejects(readRemote(gist, fetcher), { status: 403 });
+  assert.equal(calls.length, 5);
+});
+
 test('resolves the default branch and updates repository content using UTF-8 and SHA', async () => {
   const { fetcher, calls } = mock(
     ['GET', '/repos/usuario/archivo', { default_branch: 'rama/principal' }],
@@ -74,6 +94,22 @@ test('resolves the default branch and updates repository content using UTF-8 and
   assert.equal(Buffer.from(body.content, 'base64').toString(), html + '!');
   assert.equal(body.sha, 'sha-123');
   assert.equal(body.branch, 'rama/principal');
+});
+
+test('fetches a repository blob by SHA when an oversized Contents response omits inline content', async () => {
+  const configured = { ...repo, branch: 'main' };
+  const largeHtml = html + 'ñ'.repeat(600_000);
+  const contents = { type: 'file', sha: 'blob-sha', encoding: 'none' };
+  const blob = '/repos/usuario/archivo/git/blobs/blob-sha';
+  const { fetcher, calls } = mock(
+    ['GET', file + '?ref=main', { ...contents, content: '' }],
+    ['GET', blob, { encoding: 'base64', content: Buffer.from(largeHtml).toString('base64') }],
+    ['GET', file + '?ref=main', contents],
+    ['GET', blob, { encoding: 'none' }],
+  );
+  assert.deepEqual(await readRemote(configured, fetcher), { html: largeHtml, branch: 'main', sha: 'blob-sha' });
+  assert.equal(calls[0].headers.Accept, 'application/vnd.github.object+json');
+  await assert.rejects(readRemote(configured, fetcher), /No se puede leer/);
 });
 
 test('creates a repository file only after a missing file and an accessible branch', async () => {

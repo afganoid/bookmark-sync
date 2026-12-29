@@ -53,11 +53,13 @@ function attributes(tag) {
 }
 
 export function parseBookmarksHtml(html) {
+  if (!/^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype\s+netscape-bookmark-file-1\s*>/i.test(html)) {
+    throw new Error('No es un archivo HTML de marcadores: falta la cabecera Netscape.');
+  }
   const tree = emptyTree();
   const lists = [];
   let pending, entry;
   let sawList = false;
-  let sawEntry = false;
   const tokens = /<!--[\s\S]*?(?:-->|$)|<\/?[a-z!](?:"[^"]*"|'[^']*'|[^"'<>])*?>|[^<]+|</gi;
 
   for (const [token] of html.matchAll(tokens)) {
@@ -86,12 +88,11 @@ export function parseBookmarksHtml(html) {
       pending = undefined;
       entry = { name, attrs: attributes(token.slice(1 + name.length, -1)), text: '' };
     } else if (close && entry?.name === name) {
-      sawEntry = true;
       const title = decode(entry.text);
       if (name === 'a') {
-        const url = entry.attrs.get('href')?.trim();
-        if (url) current.push({ title, url });
-        else throw new Error('El HTML contiene un marcador sin URL.');
+        const url = entry.attrs.get('href')?.replace(/^[\s\u0000-\u001f\u007f-\u009f]+|[\s\u0000-\u001f\u007f-\u009f]+$/g, '');
+        if (!url) throw new Error('El HTML contiene un marcador sin URL.');
+        if (!/^(?:javascript|vbscript|data):/i.test(url.replace(/[\t\r\n]/g, ''))) current.push({ title, url });
       } else {
         const key = lists.length === 1
           && (entry.attrs.get('personal_toolbar_folder')?.toLowerCase() === 'true'
@@ -106,8 +107,6 @@ export function parseBookmarksHtml(html) {
     }
   }
 
-  if (!sawList || lists.length || entry || (!sawEntry && !/<!doctype\s+netscape-bookmark-file-1\b/i.test(html))) {
-    throw new Error('No es un archivo HTML de marcadores completo.');
-  }
+  if (!sawList || lists.length || entry) throw new Error('No es un archivo HTML de marcadores completo.');
   return tree;
 }

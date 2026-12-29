@@ -45,6 +45,26 @@ test('accepts a valid empty backup and rejects unrelated or incomplete HTML', ()
   assert.deepEqual(parseBookmarksHtml(serializeBookmarksHtml(emptyTree())), emptyTree());
   assert.deepEqual(parseBookmarksHtml('<!DOCTYPE NETSCAPE-Bookmark-file-1><DL></DL>'), emptyTree());
   assert.throws(() => parseBookmarksHtml('<DL><DT>Otra página</DL>'), /archivo HTML/);
-  assert.throws(() => parseBookmarksHtml('<DL><DT><A HREF="https://e.example/">Roto'), /archivo HTML/);
-  assert.throws(() => parseBookmarksHtml('<DL><DT><A>Sin URL</A></DL>'), /sin URL/);
+  assert.throws(() => parseBookmarksHtml('<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF="https://e.example/">Roto'), /archivo HTML/);
+  assert.throws(() => parseBookmarksHtml('<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A>Sin URL</A></DL>'), /sin URL/);
+});
+
+test('requires a Netscape header even if an unrelated page contains a list of links', () => {
+  const links = '<dl><dt><a href="https://example.org/">An unrelated link</a></dl>';
+  assert.throws(() => parseBookmarksHtml('<!DOCTYPE html>' + links), /cabecera Netscape/);
+  assert.throws(() => parseBookmarksHtml('<!-- <!DOCTYPE NETSCAPE-Bookmark-file-1> -->' + links), /cabecera Netscape/);
+  assert.equal(parseBookmarksHtml('\uFEFF<!doctype netscape-bookmark-file-1>' + links).other.length, 1);
+});
+
+test('omits executable bookmarklet schemes regardless of case, whitespace, or control characters', () => {
+  const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+    <dl>
+      <dt><a href=" \u0001 JaVa&#x09;ScRiPt:">Bookmarklet</a>
+      <dt><a href="\tDaTa:text/plain,hello">Data</a>
+      <dt><a href="VBScript:">VBScript</a>
+      <dt><a href="  https://example.org/  ">HTTPS</a>
+    </dl>`;
+  assert.deepEqual(parseBookmarksHtml(html), {
+    ...emptyTree(), other: [{ title: 'HTTPS', url: 'https://example.org/' }],
+  });
 });
