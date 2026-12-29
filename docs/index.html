@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editor de marcadores · Bookmark Sync</title>
+  <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="editor.css">
+  <script type="module" src="editor.js"></script>
+</head>
+<body>
+  <main class="editor">
+    <header class="editor-header">
+      <div>
+        <p class="editor-brand">Bookmark Sync</p>
+        <h1>Editor de marcadores</h1>
+        <p id="destination" class="help">Conecta tu archivo de GitHub.</p>
+      </div>
+      <div class="editor-actions">
+        <span id="dirty" hidden>Cambios sin guardar</span>
+        <button id="reload" type="button" hidden>Recargar</button>
+        <button id="save" type="button" class="primary" disabled>Guardar en GitHub</button>
+      </div>
+    </header>
+
+    <form id="connection" class="editor-card" hidden>
+      <h2>Conectar con GitHub</h2>
+      <p class="help">El token se guarda en este navegador, no en GitHub. Usa solo un token con acceso al destino elegido.</p>
+      <div class="fields">
+        <label>Token de GitHub <input id="token" type="password" autocomplete="off" required></label>
+        <label>Destino <select id="mode"><option value="gist">Gist privado</option><option value="repo">Repositorio</option></select></label>
+        <div id="gist-fields" class="fields">
+          <label>ID del Gist <input id="gistId" autocomplete="off"></label>
+          <button id="find" type="button">Detectar mi Gist</button>
+        </div>
+        <div id="repo-fields" class="fields" hidden>
+          <label>Propietario <input id="owner" autocomplete="off"></label>
+          <label>Repositorio <input id="repo" autocomplete="off"></label>
+          <label>Rama <input id="branch" placeholder="Rama predeterminada" autocomplete="off"></label>
+          <label>Ruta del archivo <input id="path" autocomplete="off"></label>
+        </div>
+      </div>
+      <button type="submit">Cargar</button>
+    </form>
+    <button id="settings" type="button" hidden>Abrir configuración de la extensión</button>
+    <p id="status" class="editor-status" role="status"></p>
+    <section id="workspace" class="editor-card" aria-label="Árbol de marcadores" hidden>
+      <p class="help">Arrastra al borde de una fila para reordenar, o al centro de una carpeta para mover dentro.</p>
+      <div id="tree"></div>
+    </section>
+  </main>
+
+  <dialog id="edit-dialog" class="editor-card">
+    <form id="edit-form">
+      <h2 id="dialog-title"></h2>
+      <label>Título <input id="title" autocomplete="off"></label>
+      <label id="url-field">URL <input id="url" autocomplete="off"></label>
+      <p id="edit-error" class="editor-status error" role="alert"></p>
+      <div class="editor-actions">
+        <button id="cancel" type="button">Cancelar</button>
+        <button type="submit" class="primary">Aplicar</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

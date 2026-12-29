@@ -37,7 +37,7 @@ export function canonicalUrl(url) {
   }
 }
 
-export function deduplicateTree(tree, { mode = 'global' } = {}) {
+export function deduplicateTree(tree, { mode = 'global', keepEmpty = false, syncableOnly = false } = {}) {
   const stats = {
     originalBookmarks: 0, uniqueBookmarks: 0, duplicatesRemoved: 0, emptyFoldersRemoved: 0, nonSyncableBookmarks: 0,
   };
@@ -71,7 +71,10 @@ export function deduplicateTree(tree, { mode = 'global' } = {}) {
     for (const node of combined) {
       if ('url' in node) {
         stats.originalBookmarks++;
-        if (isExecutableUrl(node.url)) stats.nonSyncableBookmarks++;
+        if (isExecutableUrl(node.url)) {
+          stats.nonSyncableBookmarks++;
+          if (syncableOnly) continue;
+        }
         const key = canonicalUrl(node.url);
         if (!urls.has(key)) {
           urls.add(key);
@@ -80,7 +83,7 @@ export function deduplicateTree(tree, { mode = 'global' } = {}) {
         }
       } else {
         const children = clean(node.children);
-        if (children.length) result.push({ title: node.title, children });
+        if (children.length || keepEmpty) result.push({ title: node.title, children });
         else stats.emptyFoldersRemoved++;
       }
     }
@@ -97,4 +100,51 @@ export function mergeTrees(localTree, remoteTree, options) {
   const combined = emptyTree();
   for (const key of rootKeys) combined[key] = [...(remoteTree[key] ?? []), ...(localTree[key] ?? [])];
   return deduplicateTree(combined, options);
+}
+
+const nodeKey = (node) => 'url' in node ? 'url:' + canonicalUrl(node.url) : 'folder:' + folded(node.title);
+const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+export function mergeTreesThreeWay(baseline, local, remote, options) {
+  function mergeList(base, left, right) {
+    if (same(left, base)) return right;
+    if (same(right, base) || same(left, right)) return left;
+
+    const toMap = (nodes) => new Map(nodes.map((node) => [nodeKey(node), node]));
+    const [baseMap, leftMap, rightMap] = [base, left, right].map(toMap);
+    const merged = new Map();
+    for (const key of new Set([...leftMap.keys(), ...rightMap.keys()])) {
+      const [old, l, r] = [baseMap, leftMap, rightMap].map((map) => map.get(key));
+      let node = same(l, old) ? r : same(r, old) ? l : r ?? l;
+      if (node && 'children' in node && (l && r || old)) {
+        const children = mergeList(old?.children ?? [], l?.children ?? [], r?.children ?? []);
+        node = !children.length && (!l || !r) && node.title === old.title ? undefined : { title: node.title, children };
+      }
+      if (node) merged.set(key, node);
+    }
+
+    const leftOrder = [...leftMap.keys()].filter((key) => merged.has(key));
+    const rightOrder = [...rightMap.keys()].filter((key) => merged.has(key));
+    const existingOnBoth = (key) => leftMap.has(key) && rightMap.has(key) && baseMap.has(key);
+    const baseOrder = [...baseMap.keys()].filter(existingOnBoth);
+    const remoteReordered = !same(rightOrder.filter(existingOnBoth), baseOrder);
+    const localReordered = !same(leftOrder.filter(existingOnBoth), baseOrder);
+    const [primary, secondary] = localReordered && !remoteReordered
+      ? [leftOrder, rightOrder] : [rightOrder, leftOrder];
+    const order = [...primary];
+    const present = new Set(order);
+    let cursor = 0;
+    for (const key of secondary) {
+      if (present.has(key)) cursor = order.indexOf(key) + 1;
+      else {
+        order.splice(cursor++, 0, key);
+        present.add(key);
+      }
+    }
+    return order.map((key) => merged.get(key));
+  }
+
+  return deduplicateTree(Object.fromEntries(rootKeys.map((key) => [
+    key, mergeList(baseline[key], local[key], remote[key]),
+  ])), options);
 }

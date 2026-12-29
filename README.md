@@ -19,18 +19,26 @@ Abre **Bookmark Sync** desde el menú de extensiones y entra en **Configuración
 
 Pulsa **Probar conexión** para comprobar el acceso de lectura y luego **Guardar**. Si el navegador pide acceso a `api.github.com`, a `gist.githubusercontent.com` (para leer archivos grandes de Gists) o a `github.com` (para el inicio de sesión con código), concédelo. Repite la configuración en cada navegador con el mismo destino; la extensión guarda el token en el perfil local, no en el archivo de marcadores. Un Gist secreto no está cifrado y cualquiera que conozca su enlace puede leerlo. Si tus marcadores contienen enlaces sensibles, usa un repositorio privado y revisa su lista de colaboradores.
 
+## Editar marcadores
+
+Abre **Abrir editor** desde la extensión para editar en una pestaña con tu conexión de GitHub ya configurada. Para publicarlo como sitio independiente, activa GitHub Pages en **Settings → Pages**, selecciona la rama principal y **`/docs`**. En la página publicada, pega un PAT con acceso al mismo Gist privado o repositorio; puedes usar **Detectar mi Gist**. Usa solo una página publicada desde un repositorio que controles: el token se guarda en el almacenamiento local de ese sitio.
+
+Arrastra marcadores o carpetas hacia el borde de otra fila para reordenarlos o hacia el centro de una carpeta para moverlos dentro. También puedes cambiar el título y la URL, renombrar o crear carpetas y borrar elementos. **Guardar en GitHub** actualiza `bookmarks.html`; los demás navegadores reciben los cambios en la próxima sincronización.
+
 ## Sincronizar sin duplicados
 
-- **Sincronizar ahora:** une los marcadores locales y remotos, elimina duplicados y aplica el resultado a ambos lados. No propaga eliminaciones: un marcador que siga presente en el otro lado volverá a aparecer.
+- **Sincronizar ahora:** combina los marcadores sin duplicados la primera vez. A partir de esa copia en común, propaga eliminaciones y cambios de orden; si solo cambió un lado, se usa esa versión directamente. Si los dos lados reordenaron la misma carpeta de forma distinta, tiene prioridad el orden de GitHub.
 - **Subir a GitHub:** reemplaza el archivo remoto con la copia local sin duplicados.
 - **Bajar de GitHub:** reemplaza los marcadores locales con la copia remota sin duplicados. Exporta una copia local desde el navegador antes de reemplazarlos.
 - **Limpiar duplicados locales:** limpia el navegador sin usar GitHub. La ventana de la extensión muestra el conteo antes de cambiar nada.
 
 Al leer una copia remota, la extensión exige la cabecera Netscape de `bookmarks.html` e ignora enlaces ejecutables (`javascript:`, `vbscript:` y `data:`). El resumen indica cuántos marcadores locales tienen esos enlaces: si solo existen en un navegador, no llegan al otro y el total puede diferir.
 
-Para evitar la duplicación de Bookmark Hub, la extensión aplana copias anidadas de las raíces conocidas (por ejemplo, otra «Barra de marcadores» dentro de la barra). Une carpetas hermanas con el mismo nombre sin distinguir mayúsculas o espacios al principio y al final, elimina carpetas vacías y compara las URL normalizando el esquema, el servidor, el puerto predeterminado y la barra de la raíz. Conserva la ruta, la consulta y el fragmento. El modo **Global** conserva una copia por URL; **Por carpeta** permite conservar la misma URL en carpetas distintas. Repetir una combinación no vuelve a agregar copias.
+Para evitar la duplicación de Bookmark Hub, la extensión aplana copias anidadas de las raíces conocidas (por ejemplo, otra «Barra de marcadores» dentro de la barra). Une carpetas hermanas con el mismo nombre sin distinguir mayúsculas o espacios al principio y al final, y compara las URL normalizando el esquema, el servidor, el puerto predeterminado y la barra de la raíz. Conserva la ruta, la consulta, el fragmento y las carpetas vacías al sincronizar. **Limpiar duplicados locales** sí elimina carpetas vacías. El modo **Global** conserva una copia por URL; **Por carpeta** permite conservar la misma URL en carpetas distintas.
 
-La sincronización automática es opcional y combina marcadores periódicamente mientras el navegador está abierto. Para un mismo Gist, evita sincronizar desde dos navegadores a la vez: GitHub no ofrece el control de versiones de la API de repositorios para las escrituras de Gists. Si tu navegador no expone una carpeta para marcadores móviles, se guardan en «Marcadores móviles (Bookmark Sync)» dentro de Otros marcadores. El menú de marcadores de Firefox se conserva en su raíz original; en otros navegadores aparece como «Marcadores del menú (Bookmark Sync)» dentro de Otros marcadores. Esta versión sincroniza las carpetas principales editables, no los marcadores administrados por políticas, ni los separadores, iconos, etiquetas o fechas de creación.
+La sincronización automática es opcional: comprueba al arrancar, unos segundos después de agregar, editar, mover o borrar marcadores, y periódicamente mientras el navegador está abierto. Si no hay cambios, no reescribe el archivo ni toca los marcadores locales.
+
+Para un mismo Gist, evita sincronizar desde dos navegadores a la vez: GitHub no ofrece el control de versiones de la API de repositorios para las escrituras de Gists. Si tu navegador no expone una carpeta para marcadores móviles, se guardan en «Marcadores móviles (Bookmark Sync)» dentro de Otros marcadores. El menú de marcadores de Firefox se conserva en su raíz original; en otros navegadores aparece como «Marcadores del menú (Bookmark Sync)» dentro de Otros marcadores. Esta versión sincroniza las carpetas principales editables, no los marcadores administrados por políticas, ni los separadores, iconos, etiquetas o fechas de creación.
 
 ## Pruebas
 
