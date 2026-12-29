@@ -46,15 +46,39 @@ test('detects a private Gist with bookmarks.html and prefers the Bookmark Sync d
     { ...privateGist, id: 'd', description: 'Bookmark Sync', updated_at: '2026-05-01' },
   ];
   const { fetcher } = mock(
-    ['GET', '/gists?per_page=100', matches],
-    ['GET', '/gists?per_page=100', matches.slice(0, 3)],
-    ['GET', '/gists?per_page=100', matches.slice(1, 3)],
-    ['GET', '/gists?per_page=100', [], 403],
+    ['GET', '/gists?per_page=100&page=1', matches],
+    ['GET', '/gists?per_page=100&page=1', matches.slice(0, 3)],
+    ['GET', '/gists?per_page=100&page=1', matches.slice(1, 3)],
+    ['GET', '/gists?per_page=100&page=1', [], 403],
   );
   assert.deepEqual(await findBookmarkSyncGist(gist, fetcher), { gistId: 'd', description: 'Bookmark Sync', updatedAt: '2026-05-01' });
   assert.deepEqual(await findBookmarkSyncGist(gist, fetcher), { gistId: 'a', description: 'Otra copia', updatedAt: '2026-05-20' });
   assert.equal(await findBookmarkSyncGist(gist, fetcher), null);
   await assert.rejects(findBookmarkSyncGist(gist, fetcher), { status: 403 });
+});
+
+test('looks past earlier fallback Gists for a preferred match and stops after finding one', async () => {
+  const fallback = { ...privateGist, id: 'a', description: 'Otra copia' };
+  const preferred = { ...privateGist, id: 'b', description: 'Bookmark Sync' };
+  const unrelated = Array(99).fill({ public: false, files: {} });
+  const firstPage = [fallback, ...unrelated];
+  const { fetcher, calls } = mock(
+    ['GET', '/gists?per_page=100&page=1', firstPage],
+    ['GET', '/gists?per_page=100&page=2', [...unrelated, preferred]],
+    ['GET', '/gists?per_page=100&page=1', firstPage],
+    ['GET', '/gists?per_page=100&page=2', [{ ...fallback, id: 'c' }]],
+  );
+  assert.equal((await findBookmarkSyncGist(gist, fetcher)).gistId, 'b');
+  assert.equal((await findBookmarkSyncGist(gist, fetcher)).gistId, 'a');
+  assert.equal(calls.length, 4);
+});
+
+test('caps Gist detection at ten full pages', async () => {
+  const fullPage = Array(100).fill({ public: true, files: {} });
+  const pages = Array.from({ length: 10 }, (_, page) => ['GET', `/gists?per_page=100&page=${page + 1}`, fullPage]);
+  const { fetcher, calls } = mock(...pages);
+  assert.equal(await findBookmarkSyncGist(gist, fetcher), null);
+  assert.equal(calls.length, 10);
 });
 
 function mockDevice(path, body, payload, status = 200) {

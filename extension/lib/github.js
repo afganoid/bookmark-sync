@@ -86,9 +86,21 @@ export async function getAuthenticatedUser(config, fetcher = fetch) {
 }
 
 export async function findBookmarkSyncGist(config, fetcher = fetch) {
-  const gists = await requestFor(config, fetcher)('/gists?per_page=100');
-  const candidates = gists.filter((gist) => gist.public === false && gist.files?.[gistFile]);
-  const match = candidates.find((gist) => gist.description === 'Bookmark Sync') ?? candidates[0];
+  const request = requestFor(config, fetcher);
+  const pageSize = 100;
+  const maxPages = 10;
+  let match;
+  for (let page = 1; page <= maxPages; page++) {
+    const gists = await request(`/gists?per_page=${pageSize}&page=${page}`);
+    const candidates = gists.filter((gist) => gist.public === false && gist.files?.[gistFile]);
+    const preferred = candidates.find((gist) => gist.description === 'Bookmark Sync');
+    if (preferred) {
+      match = preferred;
+      break;
+    }
+    match ??= candidates[0];
+    if (gists.length < pageSize) break;
+  }
   return match ? { gistId: match.id, description: match.description, updatedAt: match.updated_at } : null;
 }
 

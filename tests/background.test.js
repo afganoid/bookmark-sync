@@ -84,9 +84,9 @@ test('service worker schedules alarms, rejects concurrent operations, and protec
   respond('https://api.github.com/user', {}, 401);
   assert.match((await send('getUser')).error, /HTTP 401/);
 
-  respond('https://api.github.com/gists?per_page=100', []);
+  respond('https://api.github.com/gists?per_page=100&page=1', []);
   assert.deepEqual(await send('findGist'), { ok: true, value: null });
-  respond('https://api.github.com/gists?per_page=100', [
+  respond('https://api.github.com/gists?per_page=100&page=1', [
     { id: 'abc', public: false, description: 'Bookmark Sync', updated_at: '2026-05-01', files: { 'bookmarks.html': {} } },
   ]);
   assert.deepEqual(await send('findGist'), { ok: true, value: { gistId: 'abc', description: 'Bookmark Sync', updatedAt: '2026-05-01' } });
