@@ -49,7 +49,7 @@ test('declares both background entry points and a Firefox MV3 add-on ID', async 
     service_worker: 'background.js', scripts: ['background.js'], type: 'module',
   });
   assert.deepEqual(manifest.browser_specific_settings.gecko, {
-    id: 'bookmark-sync@doliaku.github.io', strict_min_version: '121.0',
+    id: 'bookmark-sync@afganoid.github.io', strict_min_version: '121.0',
   });
 });
 
